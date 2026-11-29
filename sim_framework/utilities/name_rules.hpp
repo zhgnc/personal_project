@@ -15,7 +15,10 @@ enum class NameViolation {
     None,
     Empty,
     ContainsSpace,
-    ContainsInvalidCharacter
+    ContainsInvalidCharacter,
+    StartsWithDigit,
+    StartsWithUnderscore,
+    EndsWithUnderscore
 };
 
 class NameRules {
@@ -27,6 +30,7 @@ public:
 
         for (char character : name) {
             bool valid = (character >= 'a' && character <= 'z') ||
+                         (character >= 'A' && character <= 'Z') ||
                          (character >= '0' && character <= '9') ||
                          character == '_';
 
@@ -41,17 +45,36 @@ public:
             }
         }
 
+        bool starts_with_digit      = name[0] >= '0' && name[0] <= '9';
+        bool starts_with_underscore = name[0] == '_';
+        bool ends_with_underscore   = name.back() == '_';
+
+        if (starts_with_digit == true) {
+            return NameViolation::StartsWithDigit;
+        }
+
+        if (starts_with_underscore == true) {
+            return NameViolation::StartsWithUnderscore;
+        }
+
+        if (ends_with_underscore == true) {
+            return NameViolation::EndsWithUnderscore;
+        }
+
         return NameViolation::None;
     }
 
     static std::string message(NameViolation violation) {
-        std::string rule = "; names must use only lowercase letters, digits, and underscores";
+        std::string rule = "; names must use only letters, digits, and underscores";
 
         switch (violation) {
             case NameViolation::None:                     return "";
             case NameViolation::Empty:                    return "name is empty";
             case NameViolation::ContainsSpace:            return "contains a space" + rule;
             case NameViolation::ContainsInvalidCharacter: return "contains an invalid character" + rule;
+            case NameViolation::StartsWithDigit:          return "starts with a digit; names must start with a letter";
+            case NameViolation::StartsWithUnderscore:     return "starts with an underscore; names must start with a letter";
+            case NameViolation::EndsWithUnderscore:       return "ends with an underscore; names must end with a letter or a digit";
         }
 
         return "";

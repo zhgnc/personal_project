@@ -5,7 +5,7 @@
 #include <vector>
 #include <cstdint>
 
-#include "utilities/yaml_utilities.hpp"
+#include "sim_framework/utilities/yaml_parsing/yaml_utilities.hpp"
 #include "sim_framework/data_logging/read_hdf5_data.hpp"
 
 struct SimMetaDataRaw {
