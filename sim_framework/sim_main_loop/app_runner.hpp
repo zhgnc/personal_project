@@ -5,6 +5,7 @@
 // schedule. Function does not live in SimAppBase so users cannot call any of it.
 
 #include <cstdint>
+#include <string>
 
 #include "../apps/sim_app_base.hpp"
 
@@ -19,10 +20,8 @@ public:
     void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);
 
 private:
-    void throw_if_app_runs_faster_than_sim(uint64_t sim_dt_usec, double sim_rate_hz) const;
-    void throw_if_period_is_not_whole_sim_steps(uint64_t sim_dt_usec, double sim_rate_hz) const;
-    void throw_if_tlm_records_faster_than_app(uint64_t tlm_dt_usec, double tlm_rate_hz) const;
-    void throw_if_tlm_period_is_not_whole_app_steps(uint64_t tlm_dt_usec, double tlm_rate_hz) const;
+    void throw_if_rate_does_not_fit(const std::string& rate_label, double rate_hz, uint64_t dt_usec,
+                                    const std::string& base_label, double base_rate_hz, uint64_t base_dt_usec) const;
 
     SimAppBase* app          = nullptr;
     uint64_t app_dt_usec     = 0;
