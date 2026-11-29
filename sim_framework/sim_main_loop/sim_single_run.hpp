@@ -14,6 +14,7 @@
 #include "sim_structs.hpp"
 #include "../sim_config.hpp"
 #include "../telemetry/sim_data_logger.hpp"
+#include "../telemetry/recorder.hpp"
 #include "../data_logging/logger.hpp"
 #include "../utilities/console_mutex.hpp"
 

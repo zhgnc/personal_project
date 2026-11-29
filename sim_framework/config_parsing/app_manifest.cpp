@@ -90,27 +90,31 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
     if (entry_is_not_a_map == true) {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + "App entry " + std::to_string(entry_number) +
                                     " is not a set of named fields; each entry needs the keys "
-                                    "name, class, enabled, priority, rate_hz, config");
+                                    "name, class, enabled, priority, rate_hz, tlm_level, tlm_rate_hz, config");
         return false;
     }
 
-    yaml_utilities.check_map_keys(entry, line, entry_keys, 6);
+    yaml_utilities.check_map_keys(entry, line, entry_keys, 8);
 
     app_out.line = line;
 
-    bool name_valid     = yaml_utilities.extract_name(entry, line, "name", app_out.instance_name);
-    bool class_valid    = yaml_utilities.extract_name(entry, line, "class", app_out.class_name);
-    bool enabled_valid  = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
-    bool priority_valid = yaml_utilities.extract_int(entry, line, "priority", app_out.priority);
-    bool rate_valid     = extract_rate(entry, line, "rate_hz", app_out.rate_hz);
-    bool config_valid   = extract_config_path(entry, line, app_out.config_path);
+    bool name_valid      = yaml_utilities.extract_name(entry, line, "name", app_out.instance_name);
+    bool class_valid     = yaml_utilities.extract_name(entry, line, "class", app_out.class_name);
+    bool enabled_valid   = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
+    bool priority_valid  = yaml_utilities.extract_int(entry, line, "priority", app_out.priority);
+    bool rate_valid      = extract_rate(entry, line, "rate_hz", app_out.rate_hz);
+    bool tlm_level_valid = extract_tlm_level(entry, line, app_out.tlm_level);
+    bool tlm_rate_valid  = extract_rate(entry, line, "tlm_rate_hz", app_out.tlm_rate_hz);
+    bool config_valid    = extract_config_path(entry, line, app_out.config_path);
 
-    bool valid_entry = name_valid     == true && 
-                       class_valid    == true &&
-                       enabled_valid  == true &&
-                       priority_valid == true && 
-                       rate_valid     == true &&
-                       config_valid   == true;
+    bool valid_entry = name_valid      == true &&
+                       class_valid     == true &&
+                       enabled_valid   == true &&
+                       priority_valid  == true &&
+                       rate_valid      == true &&
+                       tlm_level_valid == true &&
+                       tlm_rate_valid  == true &&
+                       config_valid    == true;
 
     return valid_entry;
 }
@@ -125,6 +129,24 @@ bool AppManifestParser::extract_rate(const YAML::Node& entry, std::size_t line, 
     if (rate_is_not_positive == true) {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + "`" + std::string(key) +
                                     "` must be greater than zero (True value:  " + std::to_string(rate_out) + " Hz)");
+        return false;
+    }
+
+    return true;
+}
+
+bool AppManifestParser::extract_tlm_level(const YAML::Node& entry, std::size_t line, AppTlmLevel& level_out) {
+    std::string level_text;
+
+    if (yaml_utilities.extract_string(entry, line, "tlm_level", level_text) == false) {
+        return false;
+    }
+
+    bool level_is_known = tlm_level_from_string(level_text, level_out);
+
+    if (level_is_known == false) {
+        yaml_utilities.record_error(yaml_utilities.line_label(line) + "Value '" + level_text +
+                                    "' of key 'tlm_level' must be off, required, or debug");
         return false;
     }
 

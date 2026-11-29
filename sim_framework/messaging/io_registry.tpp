@@ -2,31 +2,33 @@
 #define IO_REGISTRY_TPP
 
 #include "io_registry.hpp"
+#include "../telemetry/port_dataset.hpp"
 
 template<typename T>
 void IoRegistry::sub(const std::string& port_name, T& destination) {
-    add_record(port_name, destination, PortKind::Subscribe, false);
+    add_record(port_name, destination, PortKind::Subscribe, false, nullptr);
 }
 
 template<typename T>
 void IoRegistry::sub_optional(const std::string& port_name, T& destination, const T& default_value) {
     destination = default_value; // Protects against users not using default values
 
-    add_record(port_name, destination, PortKind::Subscribe, true);
+    add_record(port_name, destination, PortKind::Subscribe, true, nullptr);
 }
 
 template<typename T>
 void IoRegistry::tlm(const std::string& port_name, T& source) {
-    add_record(port_name, source, PortKind::TlmReq, false);
+    add_record(port_name, source, PortKind::TlmReq, false, add_port_dataset<T>);
 }
 
 template<typename T>
 void IoRegistry::tlm_debug(const std::string& port_name, T& source) {
-    add_record(port_name, source, PortKind::TlmDebug, false);
+    add_record(port_name, source, PortKind::TlmDebug, false, add_port_dataset<T>);
 }
 
 template<typename T>
-void IoRegistry::add_record(const std::string& port_name, T& class_data_ptr, PortKind kind, bool optional_flag) {
+void IoRegistry::add_record(const std::string& port_name, T& class_data_ptr, PortKind kind, bool optional_flag,
+                            AddDatasetFunction add_dataset) {
     // Trivial copyability makes "memcpy is a valid transport" a compile-time
     // guarantee. Anything owning heap memory (std::string, std::vector, ...)
     // is rejected here instead of corrupting data at runtime
@@ -59,6 +61,7 @@ void IoRegistry::add_record(const std::string& port_name, T& class_data_ptr, Por
     record.source_numerical_index = std::numeric_limits<std::size_t>::max();
     record.connection_attempted   = false;
     record.last_write_usec        = std::numeric_limits<uint64_t>::max();
+    record.add_dataset            = add_dataset;
 
     port_record_count++;
 }

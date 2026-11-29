@@ -5,11 +5,13 @@
 // per app
 //
 //   apps:
-//     - { name: gyro_app, class: GyroSimApp, enabled: true, priority: 2, rate_hz: 5.0, config: gyro_config.yaml }
+//     - { name: gyro_app, class: GyroSimApp, enabled: true, priority: 2, rate_hz: 5.0,
+//         tlm_level: debug, tlm_rate_hz: 1.0, config: gyro_config.yaml }
 //
 // `priority` sets the execution order (lower steps first) and must be unique
 // among enabled apps. `config` is relative to the manifest's own folder, and
-// every app needs one. Every problem in the file is reported at once.
+// every app needs one. `tlm_level` is off, required, or debug (see recorder.hpp).
+// Every problem in the file is reported at once.
 
 #include <array>
 #include <cstddef>
@@ -19,14 +21,17 @@
 #include <yaml-cpp/yaml.h>
 
 #include "../utilities/yaml_parsing/yaml_parser_utilities.hpp"
+#include "../messaging/port_data.hpp"
 #include "../sim_config.hpp"
 
 struct AppManifestEntry {
     std::string instance_name;
     std::string class_name;
-    bool        enabled  = false;
-    int         priority = 0;
-    double      rate_hz  = 0.0;
+    bool        enabled     = false;
+    int         priority    = 0;
+    double      rate_hz     = 0.0;
+    AppTlmLevel tlm_level   = AppTlmLevel::Off;
+    double      tlm_rate_hz = 0.0;
     std::string config_path;
     std::size_t line = 0; // Manifest line, for error messages
 };
@@ -49,6 +54,7 @@ private:
     AppManifest read_apps(const YAML::Node& apps);
     bool parse_entry(const YAML::Node& entry, std::size_t entry_number, AppManifestEntry& app_out);
     bool extract_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out);
+    bool extract_tlm_level(const YAML::Node& entry, std::size_t line, AppTlmLevel& level_out);
     bool extract_config_path(const YAML::Node& entry, std::size_t line, std::string& config_path_out);
     std::string resolve_config_path(const std::string& config_path) const;
     bool check_name_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app);
@@ -57,7 +63,8 @@ private:
     YamlParserUtilities yaml_utilities;
 
     static constexpr const char* root_keys[1]  = {"apps"};
-    static constexpr const char* entry_keys[6] = {"name", "class", "enabled", "priority", "rate_hz", "config"};
+    static constexpr const char* entry_keys[8] = {"name", "class", "enabled", "priority", "rate_hz",
+                                                  "tlm_level", "tlm_rate_hz", "config"};
 };
 
 #endif

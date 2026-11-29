@@ -96,6 +96,8 @@ void SimSingleRun::setup() {
 
     setup_io();
 
+    Recorder::configure(*logger, *io_registry, tlm_settings);
+
     computer_start_time = std::chrono::high_resolution_clock::now();
 }
 

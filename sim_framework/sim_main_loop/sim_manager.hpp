@@ -35,6 +35,7 @@ private:
     void add_app_connections(const AppConnections& app_connections);
     void check_connections_against_disabled_apps() const;
     void validate_apps();
+    void throw_if_tlm_rates_do_not_fit_sim_rate() const;
     void run_monte_carlo_batch();
     static bool compare_by_priority(const SimAppPrototype& app_A, const SimAppPrototype& app_B);
     void thread_job();
