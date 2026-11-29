@@ -1,7 +1,9 @@
 #include "recorder.hpp"
 
-void Recorder::configure(Logger& logger, const IoRegistry& io_registry,
+void Recorder::configure(Logger& logger, 
+                         const IoRegistry& io_registry, 
                          const std::array<AppTlmSettings, SimConfig::max_app_number>& tlm_settings) {
+
     for (std::size_t i = 0; i < io_registry.port_count(); i++) {
         const PortRecord& record       = io_registry.port_at(i);
         const AppTlmSettings& settings = tlm_settings[record.owner_app_numerical_index];
@@ -26,7 +28,9 @@ bool Recorder::should_record(const PortRecord& record, const AppTlmSettings& set
     bool recording_is_off    = settings.level == AppTlmLevel::Off;
     bool debug_port_excluded = record.kind == PortKind::TlmDebug && settings.level != AppTlmLevel::Debug;
 
-    bool record_port = port_is_input == false && recording_is_off == false && debug_port_excluded == false;
+    bool record_port = port_is_input == false && 
+                       recording_is_off == false && 
+                       debug_port_excluded == false;
 
     return record_port;
 }
