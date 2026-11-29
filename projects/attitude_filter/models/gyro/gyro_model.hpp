@@ -2,7 +2,7 @@
 #define GYRO_MODEL_HPP
 
 #include "math/math.hpp"
-#include "utilities/yaml_utilities.hpp"
+#include "sim_framework/utilities/yaml_parsing/yaml_utilities.hpp"
 #include "gyro_struct_defs.hpp"
 
 #include <random>

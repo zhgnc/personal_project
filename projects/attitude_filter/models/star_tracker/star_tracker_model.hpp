@@ -2,7 +2,7 @@
 #define STAR_TRACKER_MODEL_HPP
 
 #include "math/math.hpp"
-#include "utilities/yaml_utilities.hpp"
+#include "sim_framework/utilities/yaml_parsing/yaml_utilities.hpp"
 #include "star_tracker_struct_defs.hpp"
 
 #include <random>
