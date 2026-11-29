@@ -13,7 +13,12 @@ template<typename AppType>
 SimAppPrototype build_app_prototype(const AppManifestEntry& entry) {
     AppType generic_sim_app(entry.instance_name, entry.rate_hz, entry.priority, entry.config_path);
 
-    return SimAppPrototype(std::move(generic_sim_app));
+    SimAppPrototype app_prototype(std::move(generic_sim_app));
+
+    app_prototype.tlm.level   = entry.tlm_level;
+    app_prototype.tlm.rate_hz = entry.tlm_rate_hz;
+
+    return app_prototype;
 }
 
 template<typename AppType>
