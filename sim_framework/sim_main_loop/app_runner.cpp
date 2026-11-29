@@ -29,30 +29,29 @@ void AppRunner::initialize(SimControl& sim_ctrl) {
     app->configure_model(app->config_file(), sim_ctrl); // User defined code
 }
 
-// A rate depends on a slower base rate: the app on the sim, its recording on the app.
-// It cannot be faster than the base, and its period has to land on the base's steps
-void AppRunner::throw_if_rate_does_not_fit(const std::string& rate_label, 
-                                           double rate_hz, 
-                                           uint64_t dt_usec,
-                                           const std::string& base_label, 
-                                           double base_rate_hz, 
-                                           uint64_t base_dt_usec) const {
-    
-    bool rate_is_faster_than_base       = dt_usec < base_dt_usec;
-    bool period_is_not_whole_base_steps = dt_usec % base_dt_usec != 0;
+// Function to check that the dependent rate is faster, and its period must land on those steps
+void AppRunner::throw_if_rate_does_not_fit(const std::string& dependent_label,
+                                           double dependent_rate_hz,
+                                           uint64_t dependent_dt_usec,
+                                           const std::string& driving_label,
+                                           double driving_rate_hz,
+                                           uint64_t driving_dt_usec) const {
+
+    bool dependent_is_faster_than_driving  = dependent_dt_usec < driving_dt_usec;
+    bool period_is_not_whole_driving_steps = dependent_dt_usec % driving_dt_usec != 0;
 
     std::ostringstream message;
-    message << app->name() << ": " << rate_label << " of " << rate_hz << " Hz ";
+    message << app->name() << ": " << dependent_label << " of " << dependent_rate_hz << " Hz ";
 
-    if (rate_is_faster_than_base == true) {
-        message << "is faster than " << base_label << " of " << base_rate_hz << " Hz";
+    if (dependent_is_faster_than_driving == true) {
+        message << "is faster than " << driving_label << " of " << driving_rate_hz << " Hz";
         throw std::logic_error(message.str());
     }
 
-    if (period_is_not_whole_base_steps == true) {
-        message << "(period " << dt_usec << " usec) does not fit " << base_label << " of " << base_rate_hz
-                << " Hz (period " << base_dt_usec << " usec). The period must be a whole multiple of "
-                << base_dt_usec << " usec";
+    if (period_is_not_whole_driving_steps == true) {
+        message << "(period " << dependent_dt_usec << " usec) does not fit " << driving_label << " of "
+                << driving_rate_hz << " Hz (period " << driving_dt_usec << " usec). The period must be a whole "
+                << "multiple of " << driving_dt_usec << " usec";
         throw std::logic_error(message.str());
     }
 }

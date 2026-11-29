@@ -20,8 +20,12 @@ public:
     void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);
 
 private:
-    void throw_if_rate_does_not_fit(const std::string& rate_label, double rate_hz, uint64_t dt_usec,
-                                    const std::string& base_label, double base_rate_hz, uint64_t base_dt_usec) const;
+    void throw_if_rate_does_not_fit(const std::string& dependent_label,
+                                    double dependent_rate_hz,
+                                    uint64_t dependent_dt_usec,
+                                    const std::string& driving_label,
+                                    double driving_rate_hz,
+                                    uint64_t driving_dt_usec) const;
 
     SimAppBase* app          = nullptr;
     uint64_t app_dt_usec     = 0;
