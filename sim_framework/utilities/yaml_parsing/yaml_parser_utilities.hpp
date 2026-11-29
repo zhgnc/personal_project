@@ -5,6 +5,7 @@
 // errors collected into one report, and field extraction that names exactly
 // what is wrong with a field.
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <stdexcept>
@@ -37,8 +38,8 @@ public:
 
     // Records an error for every unknown key and every key that appears more
     // than once in one map entry
-    void check_map_keys(const YAML::Node& map_node, std::size_t line,
-                        const char* const* valid_keys, std::size_t valid_key_count);
+    template<std::size_t N>
+    void check_map_keys(const YAML::Node& map_node, std::size_t line, const std::array<std::string, N>& valid_keys);
 
     const std::string& owner() const { return file_owner; }
     const std::string& path() const { return file_path; }
@@ -55,5 +56,7 @@ private:
     std::string file_path;
     ErrorReport parse_report;
 };
+
+#include "yaml_parser_utilities.tpp"
 
 #endif

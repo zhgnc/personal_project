@@ -8,38 +8,51 @@ AppRunner::AppRunner(SimAppBase& app_to_run) {
     app_dt_usec = static_cast<uint64_t>(sec2usec * app_to_run.dt_sec());
 }
 
-void AppRunner::check_rate(double sim_rate_hz) const {
+void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const {
+    double app_rate_hz   = 1.0 / app->dt_sec();
     uint64_t sim_dt_usec = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
 
-    throw_if_app_runs_faster_than_sim(sim_dt_usec, sim_rate_hz);
-    throw_if_period_is_not_whole_sim_steps(sim_dt_usec, sim_rate_hz);
+    throw_if_rate_does_not_fit("Rate", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
+
+    bool recording_is_off = tlm_settings.level == AppTlmLevel::Off;
+
+    if (recording_is_off == true) {
+        return;
+    }
+
+    uint64_t tlm_dt_usec = static_cast<uint64_t>(sec2usec / tlm_settings.rate_hz);
+
+    throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its rate", app_rate_hz, app_dt_usec);
 }
 
 void AppRunner::initialize(SimControl& sim_ctrl) {
-    check_rate(sim_ctrl.public_sim_data().sim_rate_hz);
-
     app->configure_model(app->config_file(), sim_ctrl); // User defined code
 }
 
-void AppRunner::throw_if_app_runs_faster_than_sim(uint64_t sim_dt_usec, double sim_rate_hz) const {
-    bool app_runs_faster_than_sim = app_dt_usec < sim_dt_usec;
+// Function to check that the dependent rate is less than or equal to the driving rate 
+// and if it is slower its period must land on the driving rates steps
+void AppRunner::throw_if_rate_does_not_fit(const std::string& dependent_label,
+                                           double dependent_rate_hz,
+                                           uint64_t dependent_dt_usec,
+                                           const std::string& driving_label,
+                                           double driving_rate_hz,
+                                           uint64_t driving_dt_usec) const {
 
-    if (app_runs_faster_than_sim == true) {
-        std::ostringstream message;
-        message << app->name() << ": Rate of " << 1.0 / app->dt_sec() << " Hz is faster than the sim rate of "
-                << sim_rate_hz << " Hz. An app cannot step more often than the sim loop runs";
+    bool dependent_is_faster_than_driving  = dependent_dt_usec < driving_dt_usec;
+    bool period_is_not_whole_driving_steps = dependent_dt_usec % driving_dt_usec != 0;
+
+    std::ostringstream message;
+    message << app->name() << ": " << dependent_label << " of " << dependent_rate_hz << " Hz ";
+
+    if (dependent_is_faster_than_driving == true) {
+        message << "is faster than " << driving_label << " of " << driving_rate_hz << " Hz";
         throw std::logic_error(message.str());
     }
-}
 
-void AppRunner::throw_if_period_is_not_whole_sim_steps(uint64_t sim_dt_usec, double sim_rate_hz) const {
-    bool period_is_not_whole_sim_steps = app_dt_usec % sim_dt_usec != 0;
-
-    if (period_is_not_whole_sim_steps == true) {
-        std::ostringstream message;
-        message << app->name() << ": Rate of " << 1.0 / app->dt_sec() << " Hz (period " << app_dt_usec
-                << " usec) does not fit the sim rate of " << sim_rate_hz << " Hz (step " << sim_dt_usec
-                << " usec). The app's period must be a whole number of sim steps or it never steps on schedule";
+    if (period_is_not_whole_driving_steps == true) {
+        message << "(period " << dependent_dt_usec << " usec) does not fit " << driving_label << " of "
+                << driving_rate_hz << " Hz (period " << driving_dt_usec << " usec). The period must be a whole "
+                << "multiple of " << driving_dt_usec << " usec";
         throw std::logic_error(message.str());
     }
 }

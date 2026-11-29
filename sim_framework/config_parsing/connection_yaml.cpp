@@ -16,7 +16,7 @@ AppConnections ConnectionYamlParser::parse_input_mapping() {
         yaml_utilities.throw_if_errors();
     }
 
-    yaml_utilities.check_map_keys(root, yaml_utilities.line_of(root), section_keys, 2);
+    yaml_utilities.check_map_keys(root, yaml_utilities.line_of(root), section_keys);
 
     YAML::Node input_mapping = root["input_mapping"];
 
@@ -102,7 +102,7 @@ bool ConnectionYamlParser::parse_entry(const YAML::Node& entry, std::size_t entr
         return false;
     }
 
-    yaml_utilities.check_map_keys(entry, line, entry_keys, 3);
+    yaml_utilities.check_map_keys(entry, line, entry_keys);
 
     spec_out.destination_app  = yaml_utilities.owner();
     spec_out.config_file_name = yaml_utilities.path() + ":" + std::to_string(line);

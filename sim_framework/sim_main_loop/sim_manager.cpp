@@ -198,7 +198,7 @@ void SimManager::check_connections_against_disabled_apps() const {
 // every worker thread
 void SimManager::validate_apps() {
     for (std::size_t i = 0; i < app_count; i++) {
-        AppRunner(*app_prototypes[i].prototype).check_rate(sim_rate_hz);
+        AppRunner(*app_prototypes[i].prototype).check_rates(sim_rate_hz, app_prototypes[i].tlm);
     }
 
     std::unique_ptr<IoRegistry> validation_registry = std::make_unique<IoRegistry>();

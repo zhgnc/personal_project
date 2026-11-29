@@ -18,6 +18,13 @@
 
 #include "../sim_config.hpp"
 
+class Logger;
+struct PortRecord;
+
+// Adds one output port's HDF5 dataset. Built for the port's exact type when the
+// port is declared, so the recorder never has to know the type
+using AddDatasetFunction = void (*)(Logger& logger, const PortRecord& record, const std::string& group_path, double rate_hz);
+
 
 enum class PortKind : uint8_t {
     Subscribe = 0,
@@ -81,6 +88,7 @@ struct PortRecord {
 
     // Output ports
     uint64_t last_write_usec = std::numeric_limits<uint64_t>::max();
+    AddDatasetFunction add_dataset = nullptr;
 
     bool is_input() const { return kind == PortKind::Subscribe; }
     bool is_connected() const { return source_numerical_index != std::numeric_limits<std::size_t>::max(); }
@@ -109,7 +117,6 @@ struct IoConfigSpec {
 };
 
 struct AppTlmSettings {
-    std::string app_name;
     double      rate_hz = 0.0;
     AppTlmLevel level   = AppTlmLevel::Off;
 };
