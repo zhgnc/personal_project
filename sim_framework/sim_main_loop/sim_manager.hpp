@@ -28,8 +28,7 @@ public:
     void run();
 
 private:
-    void add_manifest_apps(const AppManifest& app_manifest, const AppClassList& available_apps,
-                           const std::string& manifest_path);
+    void add_manifest_apps(const AppManifest& app_manifest, const AppClassList& available_apps, const std::string& manifest_path);
     void sort_apps_by_priority();
     void load_app_connections();
     void add_app_connections(const AppConnections& app_connections);
@@ -71,14 +70,9 @@ private:
     bool print_file_attributes;
     bool print_io_report;
 
-    // Controls how much detail display_run_summary() prints after the batch:
-    // 1 = completion message only, 2 = adds performance stats, >=3 = adds run
-    // outcome breakdown, fastest/slowest runs, and output details
     uint8_t sim_stats_report_level;
 
     // ---------------- Batch summary statistics ----------------
-    // Written by worker threads under `mutex` in record_run_stats(),
-    // read without locking only after every worker has been joined
     std::size_t completed_run_count;
     std::size_t reached_stop_time_count;
     std::size_t num_threads_used;

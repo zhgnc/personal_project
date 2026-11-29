@@ -1,9 +1,5 @@
 #include "app_manifest.hpp"
 
-#include <cctype>
-#include <filesystem>
-#include <stdexcept>
-
 AppManifestParser::AppManifestParser(const std::string& path_to_manifest) {
     yaml_utilities = YamlParserUtilities("[APP MANIFEST]", "App manifest", path_to_manifest);
 }
@@ -58,9 +54,9 @@ AppManifest AppManifestParser::read_apps(const YAML::Node& apps) {
     for (std::size_t i = 0; i < apps.size(); i++) {
         AppManifestEntry app;
 
-        bool entry_is_sound = parse_entry(apps[i], i + 1, app);
+        bool valid_entry = parse_entry(apps[i], i + 1, app);
 
-        if (entry_is_sound == false) {
+        if (valid_entry == false) {
             continue;
         }
 
@@ -85,7 +81,7 @@ AppManifest AppManifestParser::read_apps(const YAML::Node& apps) {
     return app_manifest;
 }
 
-// Every field is checked even after one fails, so the report lists them all
+// Every field is checked even after one fails so the report lists them all. Returns app entry data by reference via `app_out`
 bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_number, AppManifestEntry& app_out) {
     std::size_t line = yaml_utilities.line_of(entry);
 
@@ -102,44 +98,24 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
 
     app_out.line = line;
 
-    bool name_ok     = yaml_utilities.extract_name(entry, line, "name", app_out.instance_name);
-    bool class_ok    = extract_class_name(entry, line, app_out.class_name);
-    bool enabled_ok  = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
-    bool priority_ok = yaml_utilities.extract_int(entry, line, "priority", app_out.priority);
-    bool rate_ok     = extract_positive_rate(entry, line, "rate_hz", app_out.rate_hz);
-    bool config_ok   = extract_config_path(entry, line, app_out.config_path);
+    bool name_valid     = yaml_utilities.extract_name(entry, line, "name", app_out.instance_name);
+    bool class_valid    = yaml_utilities.extract_name(entry, line, "class", app_out.class_name);
+    bool enabled_valid  = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
+    bool priority_valid = yaml_utilities.extract_int(entry, line, "priority", app_out.priority);
+    bool rate_valid     = extract_rate(entry, line, "rate_hz", app_out.rate_hz);
+    bool config_valid   = extract_config_path(entry, line, app_out.config_path);
 
-    bool entry_is_sound = name_ok == true && class_ok == true && enabled_ok == true &&
-                          priority_ok == true && rate_ok == true && config_ok == true;
+    bool valid_entry = name_valid     == true && 
+                       class_valid    == true &&
+                       enabled_valid  == true &&
+                       priority_valid == true && 
+                       rate_valid     == true &&
+                       config_valid   == true;
 
-    return entry_is_sound;
+    return valid_entry;
 }
 
-// Class names are C++ identifiers (e.g. GyroSimApp), not lowercase app names
-bool AppManifestParser::extract_class_name(const YAML::Node& entry, std::size_t line, std::string& class_name_out) {
-    if (yaml_utilities.extract_string(entry, line, "class", class_name_out) == false) {
-        return false;
-    }
-
-    bool valid_identifier = class_name_out.empty() == false &&
-                            std::isdigit(static_cast<unsigned char>(class_name_out[0])) == 0;
-
-    for (char character : class_name_out) {
-        bool identifier_character = std::isalnum(static_cast<unsigned char>(character)) != 0 || character == '_';
-        valid_identifier          = valid_identifier && identifier_character;
-    }
-
-    if (valid_identifier == false) {
-        yaml_utilities.record_error(yaml_utilities.line_label(line) + "Value '" + class_name_out +
-                                    "' of key 'class' is not a valid C++ class name");
-        return false;
-    }
-
-    return true;
-}
-
-bool AppManifestParser::extract_positive_rate(const YAML::Node& entry, std::size_t line, const char* key,
-                                              double& rate_out) {
+bool AppManifestParser::extract_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out) {
     if (yaml_utilities.extract_double(entry, line, key, rate_out) == false) {
         return false;
     }
@@ -148,7 +124,7 @@ bool AppManifestParser::extract_positive_rate(const YAML::Node& entry, std::size
 
     if (rate_is_not_positive == true) {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + "`" + std::string(key) +
-                                    "` must be greater than zero, got " + std::to_string(rate_out));
+                                    "` must be greater than zero (True value:  " + std::to_string(rate_out) + " Hz)");
         return false;
     }
 
@@ -173,17 +149,33 @@ bool AppManifestParser::extract_config_path(const YAML::Node& entry, std::size_t
     return true;
 }
 
+// Relative to the manifest so the project folder can move. Absolute paths are kept
+std::string AppManifestParser::resolve_config_path(const std::string& config_path) const {
+    std::filesystem::path written_path(config_path);
+
+    bool path_is_absolute = written_path.is_absolute();
+
+    if (path_is_absolute == true) {
+        return written_path.generic_string();
+    }
+
+    std::filesystem::path manifest_directory = std::filesystem::path(yaml_utilities.path()).parent_path();
+    std::filesystem::path config_file_path   = manifest_directory / written_path;
+
+    return config_file_path.generic_string();
+}
+
 // Connections address ports as app_name.port_name, so app names must be unique
 bool AppManifestParser::check_name_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app) {
     for (std::size_t i = 0; i < app_manifest.count; i++) {
-        const AppManifestEntry& earlier_app = app_manifest.entries[i];
+        const AppManifestEntry& previous_app = app_manifest.entries[i];
 
-        bool name_already_used = earlier_app.instance_name == app.instance_name;
+        bool name_already_used = previous_app.instance_name == app.instance_name;
 
         if (name_already_used == true) {
             yaml_utilities.record_error(yaml_utilities.line_label(app.line) + "App name '" + app.instance_name +
                                         "' is used more than once (first used at line " +
-                                        std::to_string(earlier_app.line) + ")");
+                                        std::to_string(previous_app.line) + ")");
             return false;
         }
     }
@@ -198,33 +190,18 @@ bool AppManifestParser::check_priority_not_already_used(const AppManifest& app_m
     }
 
     for (std::size_t i = 0; i < app_manifest.count; i++) {
-        const AppManifestEntry& earlier_app = app_manifest.entries[i];
+        const AppManifestEntry& previous_app = app_manifest.entries[i];
 
-        bool priority_already_used = earlier_app.enabled == true && earlier_app.priority == app.priority;
+        bool priority_already_used = previous_app.enabled == true && previous_app.priority == app.priority;
 
         if (priority_already_used == true) {
             yaml_utilities.record_error(yaml_utilities.line_label(app.line) + "App '" + app.instance_name +
                                         "' has priority " + std::to_string(app.priority) + ", already used by '" +
-                                        earlier_app.instance_name + "' at line " + std::to_string(earlier_app.line) +
+                                        previous_app.instance_name + "' at line " + std::to_string(previous_app.line) +
                                         ": enabled apps need unique priorities so the execution order is unambiguous");
             return false;
         }
     }
 
     return true;
-}
-
-// Relative to the manifest so the project folder can move. Absolute paths are kept
-std::string AppManifestParser::resolve_config_path(const std::string& config_path) const {
-    std::filesystem::path written_path(config_path);
-
-    bool path_is_absolute = written_path.is_absolute();
-
-    if (path_is_absolute == true) {
-        return written_path.generic_string();
-    }
-
-    std::filesystem::path manifest_directory = std::filesystem::path(yaml_utilities.path()).parent_path();
-
-    return (manifest_directory / written_path).generic_string();
 }

@@ -19,9 +19,9 @@ class YamlParserUtilities {
 public:
     YamlParserUtilities() = default;
 
-    // `report_tag` opens the thrown report (e.g. "[IO CONFIG]") and
-    // `owner_name` says whose file this is
-    YamlParserUtilities(const std::string& report_tag, const std::string& owner_name, const std::string& path_to_file);
+    // `config_step` opens the thrown report (e.g. "[IO CONFIG]") and
+    // `file_owner` says whose file this is
+    YamlParserUtilities(const std::string& config_step, const std::string& file_owner, const std::string& path_to_file);
 
     YAML::Node load_root();
     void record_error(const std::string& message);
@@ -40,7 +40,7 @@ public:
     void check_map_keys(const YAML::Node& map_node, std::size_t line,
                         const char* const* valid_keys, std::size_t valid_key_count);
 
-    const std::string& owner() const { return owner_name; }
+    const std::string& owner() const { return file_owner; }
     const std::string& path() const { return file_path; }
 
     static std::size_t line_of(const YAML::Node& node);
@@ -50,8 +50,8 @@ private:
     bool extract_single_value(const YAML::Node& entry, std::size_t line, const char* key, YAML::Node& node_out);
     static std::string joined_map_keys(const YAML::Node& map_node);
 
-    std::string report_tag;
-    std::string owner_name;
+    std::string config_step;
+    std::string file_owner;
     std::string file_path;
     ErrorReport parse_report;
 };

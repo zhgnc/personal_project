@@ -2,7 +2,7 @@
 #define APP_MANIFEST_HPP
 
 // Parses the app manifest, the one file that says which apps run. One line
-// per app, every key required:
+// per app
 //
 //   apps:
 //     - { name: gyro_app, class: GyroSimApp, enabled: true, priority: 2, rate_hz: 5.0, config: gyro_config.yaml }
@@ -14,7 +14,8 @@
 #include <array>
 #include <cstddef>
 #include <string>
-
+#include <filesystem>
+#include <stdexcept>
 #include <yaml-cpp/yaml.h>
 
 #include "yaml_parser_utilities.hpp"
@@ -40,20 +41,18 @@ class AppManifestParser {
 public:
     explicit AppManifestParser(const std::string& path_to_manifest);
 
-    // Returns every app in the manifest, or throws IoWiringError listing every
-    // problem in the file
+    // Returns every app in the manifest, or throws IoWiringError listing every problem in the file
     AppManifest parse();
 
 private:
     bool check_apps_is_a_list(const YAML::Node& apps);
     AppManifest read_apps(const YAML::Node& apps);
     bool parse_entry(const YAML::Node& entry, std::size_t entry_number, AppManifestEntry& app_out);
-    bool extract_class_name(const YAML::Node& entry, std::size_t line, std::string& class_name_out);
-    bool extract_positive_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out);
+    bool extract_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out);
     bool extract_config_path(const YAML::Node& entry, std::size_t line, std::string& config_path_out);
+    std::string resolve_config_path(const std::string& config_path) const;
     bool check_name_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app);
     bool check_priority_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app);
-    std::string resolve_config_path(const std::string& config_path) const;
 
     YamlParserUtilities yaml_utilities;
 

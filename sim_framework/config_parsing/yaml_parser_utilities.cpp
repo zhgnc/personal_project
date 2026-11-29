@@ -1,11 +1,11 @@
 #include "yaml_parser_utilities.hpp"
 
-YamlParserUtilities::YamlParserUtilities(const std::string& parser_report_tag,
-                                         const std::string& parser_owner_name,
+YamlParserUtilities::YamlParserUtilities(const std::string& parser_config_step,
+                                         const std::string& parser_file_owner,
                                          const std::string& path_to_file) {
-    report_tag = parser_report_tag;
-    owner_name = parser_owner_name;
-    file_path  = path_to_file;
+    config_step = parser_config_step;
+    file_owner  = parser_file_owner;
+    file_path   = path_to_file;
 }
 
 // A missing or malformed file reports as an IoWiringError naming the owner,
@@ -14,7 +14,7 @@ YAML::Node YamlParserUtilities::load_root() {
     try {
         return load_yaml_file(file_path);
     } catch (const std::runtime_error& error) {
-        throw IoWiringError(report_tag + " " + owner_name + ": Cannot read config file\n  " + error.what());
+        throw IoWiringError(config_step + " " + file_owner + ": Cannot read config file\n  " + error.what());
     }
 }
 
@@ -23,7 +23,7 @@ void YamlParserUtilities::record_error(const std::string& message) {
 }
 
 void YamlParserUtilities::throw_if_errors() const {
-    parse_report.throw_if_errors(report_tag + " " + owner_name + " (" + file_path + "):");
+    parse_report.throw_if_errors(config_step + " " + file_owner + " (" + file_path + "):");
 }
 
 bool YamlParserUtilities::extract_single_value(const YAML::Node& entry, std::size_t line, const char* key, YAML::Node& node_out) {

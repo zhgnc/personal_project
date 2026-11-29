@@ -88,7 +88,7 @@ AppConnections ConnectionYamlParser::read_connections(const YAML::Node& input_ma
     return app_connections;
 }
 
-// Returns true only when all three fields are sound, so a broken entry never
+// Returns true only when all three fields are valid, so a broken entry never
 // becomes a half-formed connection
 bool ConnectionYamlParser::parse_entry(const YAML::Node& entry, std::size_t entry_number, IoConfigSpec& spec_out) {
     std::size_t line = yaml_utilities.line_of(entry);
@@ -111,9 +111,9 @@ bool ConnectionYamlParser::parse_entry(const YAML::Node& entry, std::size_t entr
     bool from_app_ok  = yaml_utilities.extract_name(entry, line, "from_app", spec_out.from_app);
     bool from_port_ok = yaml_utilities.extract_name(entry, line, "from_port", spec_out.from_port);
 
-    bool entry_is_sound = input_ok == true && from_app_ok == true && from_port_ok == true;
+    bool valid_entry = input_ok == true && from_app_ok == true && from_port_ok == true;
 
-    return entry_is_sound;
+    return valid_entry;
 }
 
 void ConnectionYamlParser::check_app_config(const YAML::Node& app_config) {
