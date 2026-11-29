@@ -38,7 +38,7 @@ public:
     AppClassList(std::initializer_list<AppClassFactory> listed_classes);
 
     bool is_listed(const std::string& class_name) const;
-    const AppClassFactory* find_class_name(const std::string& class_name) const;
+    const AppClassFactory* get_app_class_factory(const std::string& class_name) const;
     std::string list_class_names() const;
 
 private:

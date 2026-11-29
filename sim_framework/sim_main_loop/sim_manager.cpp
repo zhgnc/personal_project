@@ -42,12 +42,9 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
                                                              "max_thread_number", SimConfig::max_thread_number));
     }
 
-    std::string manifest_path = get_yaml_value<std::string>(config, "app_manifest");
-
-    AppManifestParser manifest_parser(manifest_path);
-    AppManifest app_manifest = manifest_parser.parse();
-
-    add_manifest_apps(app_manifest, available_apps, manifest_path);
+    // Called here rather than in run() because a broken manifest stops the 
+    // program as soon as SimManager is created rather than later
+    build_apps_from_manifest(config, available_apps);
 }
 
 void SimManager::run() {
@@ -84,9 +81,17 @@ void SimManager::run_monte_carlo_batch() {
     parallel_wall_clock_sec = parallel_elapsed_seconds.count();
 }
 
+void SimManager::build_apps_from_manifest(const YAML::Node& config, const AppClassList& available_apps) {
+    std::string manifest_path = get_yaml_value<std::string>(config, "app_manifest");
+
+    AppManifestParser manifest_parser(manifest_path);
+    AppManifest app_manifest = manifest_parser.parse();
+
+    add_manifest_apps(app_manifest, available_apps, manifest_path);
+}
+
 // Disabled apps are remembered so a connection to one can say so
-void SimManager::add_manifest_apps(const AppManifest& app_manifest, const AppClassList& available_apps,
-                                   const std::string& manifest_path) {
+void SimManager::add_manifest_apps(const AppManifest& app_manifest, const AppClassList& available_apps, const std::string& manifest_path) {
     ErrorReport manifest_report;
 
     for (std::size_t i = 0; i < app_manifest.count; i++) {
@@ -98,7 +103,7 @@ void SimManager::add_manifest_apps(const AppManifest& app_manifest, const AppCla
             continue;
         }
 
-        const AppClassFactory* factory = available_apps.find_class_name(entry.class_name);
+        const AppClassFactory* factory = available_apps.get_app_class_factory(entry.class_name);
 
         bool class_is_not_listed = factory == nullptr;
 
