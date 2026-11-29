@@ -61,8 +61,8 @@ private:
 
     YamlParserUtilities yaml_utilities;
 
-    static constexpr std::array root_keys  = {"apps"};
-    static constexpr std::array entry_keys = {"name", "class", "enabled", "priority", "rate_hz", "tlm_level", "tlm_rate_hz", "config"};
+    const std::array<std::string, 1> root_keys  = {"apps"};
+    const std::array<std::string, 8> entry_keys = {"name", "class", "enabled", "priority", "rate_hz", "tlm_level", "tlm_rate_hz", "config"};
 };
 
 #endif

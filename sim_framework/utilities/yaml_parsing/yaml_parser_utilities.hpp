@@ -39,7 +39,7 @@ public:
     // Records an error for every unknown key and every key that appears more
     // than once in one map entry
     template<std::size_t N>
-    void check_map_keys(const YAML::Node& map_node, std::size_t line, const std::array<const char*, N>& valid_keys);
+    void check_map_keys(const YAML::Node& map_node, std::size_t line, const std::array<std::string, N>& valid_keys);
 
     const std::string& owner() const { return file_owner; }
     const std::string& path() const { return file_path; }

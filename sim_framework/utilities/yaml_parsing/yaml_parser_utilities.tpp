@@ -6,7 +6,7 @@
 // Without this a misspelled or stray key would be silently ignored: the file looks right and the setting does nothing
 template<std::size_t N>
 void YamlParserUtilities::check_map_keys(const YAML::Node& map_node, std::size_t line,
-                                         const std::array<const char*, N>& valid_keys) {
+                                         const std::array<std::string, N>& valid_keys) {
     std::string valid_key_list;
 
     for (std::size_t i = 0; i < valid_keys.size(); i++) {
@@ -54,7 +54,7 @@ void YamlParserUtilities::check_map_keys(const YAML::Node& map_node, std::size_t
         bool key_is_repeated = occurrences > 1;
 
         if (key_is_repeated == true) {
-            parse_report.record_error(line_label(line) + "Key '" + std::string(valid_keys[i]) + "' appears " +
+            parse_report.record_error(line_label(line) + "Key '" + valid_keys[i] + "' appears " +
                                       std::to_string(occurrences) + " times in one entry");
         }
     }
