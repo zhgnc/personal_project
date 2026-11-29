@@ -14,7 +14,7 @@ AppManifest AppManifestParser::parse() {
         yaml_utilities.throw_if_errors();
     }
 
-    yaml_utilities.check_map_keys(root, yaml_utilities.line_of(root), root_keys, 1);
+    yaml_utilities.check_map_keys(root, yaml_utilities.line_of(root), root_keys);
 
     YAML::Node apps = root["apps"];
 
@@ -94,7 +94,7 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
         return false;
     }
 
-    yaml_utilities.check_map_keys(entry, line, entry_keys, 8);
+    yaml_utilities.check_map_keys(entry, line, entry_keys);
 
     app_out.line = line;
 

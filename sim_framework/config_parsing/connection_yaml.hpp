@@ -43,8 +43,8 @@ private:
 
     YamlParserUtilities yaml_utilities;
 
-    static constexpr const char* section_keys[2] = {"input_mapping", "app_config"};
-    static constexpr const char* entry_keys[3]   = {"input", "from_app", "from_port"};
+    static constexpr std::array section_keys = {"input_mapping", "app_config"};
+    static constexpr std::array entry_keys   = {"input", "from_app", "from_port"};
 };
 
 #endif

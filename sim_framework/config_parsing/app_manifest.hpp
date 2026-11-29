@@ -5,8 +5,7 @@
 // per app
 //
 //   apps:
-//     - { name: gyro_app, class: GyroSimApp, enabled: true, priority: 2, rate_hz: 5.0,
-//         tlm_level: debug, tlm_rate_hz: 1.0, config: gyro_config.yaml }
+//     - { name: gyro_app, class: GyroSimApp, enabled: true, priority: 2, rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 1.0, config: gyro_config.yaml }
 //
 // `priority` sets the execution order (lower steps first) and must be unique
 // among enabled apps. `config` is relative to the manifest's own folder, and
@@ -62,9 +61,8 @@ private:
 
     YamlParserUtilities yaml_utilities;
 
-    static constexpr const char* root_keys[1]  = {"apps"};
-    static constexpr const char* entry_keys[8] = {"name", "class", "enabled", "priority", "rate_hz",
-                                                  "tlm_level", "tlm_rate_hz", "config"};
+    static constexpr std::array root_keys  = {"apps"};
+    static constexpr std::array entry_keys = {"name", "class", "enabled", "priority", "rate_hz", "tlm_level", "tlm_rate_hz", "config"};
 };
 
 #endif
