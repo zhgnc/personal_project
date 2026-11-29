@@ -18,7 +18,7 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include "yaml_parser_utilities.hpp"
+#include "../utilities/yaml_parsing/yaml_parser_utilities.hpp"
 #include "../messaging/port_data.hpp"
 
 // One app's connections, in the order its config file lists them

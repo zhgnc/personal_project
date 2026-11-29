@@ -18,7 +18,7 @@
 #include <stdexcept>
 #include <yaml-cpp/yaml.h>
 
-#include "yaml_parser_utilities.hpp"
+#include "../utilities/yaml_parsing/yaml_parser_utilities.hpp"
 #include "../sim_config.hpp"
 
 struct AppManifestEntry {

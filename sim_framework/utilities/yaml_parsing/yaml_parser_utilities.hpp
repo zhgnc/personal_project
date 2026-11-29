@@ -11,9 +11,9 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include "../messaging/error_report.hpp"
-#include "../utilities/name_rules.hpp"
-#include "../../utilities/yaml_utilities.hpp"
+#include "../../messaging/error_report.hpp"
+#include "../name_rules.hpp"
+#include "yaml_utilities.hpp"
 
 class YamlParserUtilities {
 public:

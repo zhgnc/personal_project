@@ -18,7 +18,7 @@
 #include "app_runner.hpp"
 #include "../config_parsing/connection_yaml.hpp"
 #include "../apps/app_class_list.hpp"
-#include "../../utilities/yaml_utilities.hpp"
+#include "../utilities/yaml_parsing/yaml_utilities.hpp"
 
 class SimManager {
 public:
