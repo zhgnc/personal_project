@@ -23,8 +23,7 @@ struct PortRecord;
 
 // Adds one output port's HDF5 dataset. Built for the port's exact type when the
 // port is declared, so the recorder never has to know the type
-using AddDatasetFunction = void (*)(Logger& logger, const PortRecord& record, const std::string& group_path,
-                                    double rate_hz);
+using AddDatasetFunction = void (*)(Logger& logger, const PortRecord& record, const std::string& group_path, double rate_hz);
 
 
 enum class PortKind : uint8_t {

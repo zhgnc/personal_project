@@ -29,7 +29,8 @@ void AppRunner::initialize(SimControl& sim_ctrl) {
     app->configure_model(app->config_file(), sim_ctrl); // User defined code
 }
 
-// Function to check that the dependent rate is faster, and its period must land on those steps
+// Function to check that the dependent rate is less than or equal to the driving rate 
+// and if it is slower its period must land on the driving rates steps
 void AppRunner::throw_if_rate_does_not_fit(const std::string& dependent_label,
                                            double dependent_rate_hz,
                                            uint64_t dependent_dt_usec,

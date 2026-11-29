@@ -27,8 +27,7 @@ void IoRegistry::tlm_debug(const std::string& port_name, T& source) {
 }
 
 template<typename T>
-void IoRegistry::add_record(const std::string& port_name, T& class_data_ptr, PortKind kind, bool optional_flag,
-                            AddDatasetFunction add_dataset) {
+void IoRegistry::add_record(const std::string& port_name, T& class_data_ptr, PortKind kind, bool optional_flag, AddDatasetFunction add_dataset) {
     // Trivial copyability makes "memcpy is a valid transport" a compile-time
     // guarantee. Anything owning heap memory (std::string, std::vector, ...)
     // is rejected here instead of corrupting data at runtime

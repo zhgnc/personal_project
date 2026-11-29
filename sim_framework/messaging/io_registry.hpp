@@ -102,8 +102,7 @@ public:
 
 private:
     template<typename T>
-    void add_record(const std::string& port_name, T& member, PortKind kind, bool optional_flag,
-                    AddDatasetFunction add_dataset);
+    void add_record(const std::string& port_name, T& member, PortKind kind, bool optional_flag, AddDatasetFunction add_dataset);
 
     // Name checks. App names throw: a duplicate makes every port on the second
     // instance look like a redeclaration, so collecting would bury the one real
