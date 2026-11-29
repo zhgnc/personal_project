@@ -5,8 +5,8 @@
 // class the sim may use with string name so that the code can find it
 //
 //   AppClassList available_apps = {
-//       app_class<ClassA>("ClassA"),
-//       app_class<ClassA>("ClassB"),
+//       make_app_class_factory<ClassA>("ClassA"),
+//       make_app_class_factory<ClassA>("ClassB"),
 //   };
 //
 //   SimManager sim(path_to_sim_config, available_apps);
@@ -22,20 +22,23 @@
 
 struct AppClassFactory {
     std::string class_name;
-    SimAppPrototype (*create_prototype)(const AppManifestEntry& entry) = nullptr;
+    SimAppPrototype (*build_prototype)(const AppManifestEntry& entry) = nullptr;
 };
 
+// Free functions so a project's list reads make_app_class_factory<GyroSimApp>("GyroSimApp").
+// As class members they would have to be static and written with the class name
 template<typename AppType>
 SimAppPrototype build_app_prototype(const AppManifestEntry& entry);
 
 template<typename AppType>
-AppClassFactory app_class(const std::string& class_name);
+AppClassFactory make_app_class_factory(const std::string& class_name);
 
 class AppClassList {
 public:
     AppClassList(std::initializer_list<AppClassFactory> listed_classes);
+
     bool is_listed(const std::string& class_name) const;
-    const AppClassFactory* find(const std::string& class_name) const;
+    const AppClassFactory* find_class_name(const std::string& class_name) const;
     std::string list_class_names() const;
 
 private:

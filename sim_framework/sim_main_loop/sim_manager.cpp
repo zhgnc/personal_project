@@ -98,7 +98,7 @@ void SimManager::add_manifest_apps(const AppManifest& app_manifest, const AppCla
             continue;
         }
 
-        const AppClassFactory* factory = available_apps.find(entry.class_name);
+        const AppClassFactory* factory = available_apps.find_class_name(entry.class_name);
 
         bool class_is_not_listed = factory == nullptr;
 
@@ -109,7 +109,7 @@ void SimManager::add_manifest_apps(const AppManifest& app_manifest, const AppCla
             continue;
         }
 
-        app_prototypes[app_count] = factory->create_prototype(entry);
+        app_prototypes[app_count] = factory->build_prototype(entry);
         app_count++;
     }
 

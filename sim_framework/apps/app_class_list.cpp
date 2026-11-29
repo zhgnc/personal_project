@@ -21,11 +21,11 @@ AppClassList::AppClassList(std::initializer_list<AppClassFactory> listed_classes
 }
 
 bool AppClassList::is_listed(const std::string& class_name) const {
-    return find(class_name) != nullptr;
+    return find_class_name(class_name) != nullptr;
 }
 
 // Returns the entry with this class name or a nullptr if no existing entry is found
-const AppClassFactory* AppClassList::find(const std::string& class_name) const {
+const AppClassFactory* AppClassList::find_class_name(const std::string& class_name) const {
     for (std::size_t i = 0; i < count; i++) {
         bool class_matches = factories[i].class_name == class_name;
 
