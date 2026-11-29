@@ -1,7 +1,5 @@
 #include "sim_manager.hpp"
 
-#include <sstream>
-
 SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList& available_apps) {
     YAML::Node config = load_yaml_file(path_to_sim_config);
 
@@ -200,10 +198,8 @@ void SimManager::check_connections_against_disabled_apps() const {
 // every worker thread
 void SimManager::validate_apps() {
     for (std::size_t i = 0; i < app_count; i++) {
-        AppRunner(*app_prototypes[i].prototype).check_rate(sim_rate_hz);
+        AppRunner(*app_prototypes[i].prototype).check_rates(sim_rate_hz, app_prototypes[i].tlm);
     }
-
-    throw_if_tlm_rates_do_not_fit_app_rate();
 
     std::unique_ptr<IoRegistry> validation_registry = std::make_unique<IoRegistry>();
 
@@ -225,44 +221,6 @@ void SimManager::validate_apps() {
     if (print_io_report == true) {
         std::cout << validation_registry->io_report() << "\n";
     }
-}
-
-// Outputs only change when their app steps, so each sample has to land on one of
-// the app's steps. App periods are whole sim steps, so samples land on sim steps too
-void SimManager::throw_if_tlm_rates_do_not_fit_app_rate() const {
-    ErrorReport tlm_rate_report;
-
-    for (std::size_t i = 0; i < app_count; i++) {
-        const SimAppPrototype& app_prototype = app_prototypes[i];
-
-        bool recording_is_off = app_prototype.tlm.level == AppTlmLevel::Off;
-
-        if (recording_is_off == true) {
-            continue;
-        }
-
-        double app_rate_hz   = 1.0 / app_prototype.prototype->dt_sec();
-        uint64_t app_dt_usec = static_cast<uint64_t>(1e6 * app_prototype.prototype->dt_sec());
-        double tlm_rate_hz   = app_prototype.tlm.rate_hz;
-        uint64_t tlm_dt_usec = static_cast<uint64_t>(1e6 / tlm_rate_hz);
-
-        bool records_faster_than_app       = tlm_dt_usec < app_dt_usec;
-        bool period_is_not_whole_app_steps = tlm_dt_usec % app_dt_usec != 0;
-
-        std::ostringstream message;
-        message << "App '" << app_prototype.prototype->name() << "': tlm_rate_hz of " << tlm_rate_hz << " Hz ";
-
-        if (records_faster_than_app == true) {
-            message << "is faster than its rate_hz of " << app_rate_hz << " Hz. Its outputs only change when it steps";
-            tlm_rate_report.record_error(message.str());
-        } else if (period_is_not_whole_app_steps == true) {
-            message << "(period " << tlm_dt_usec << " usec) does not fit its rate_hz of " << app_rate_hz
-                    << " Hz (period " << app_dt_usec << " usec). The recording period must be a whole number of app steps";
-            tlm_rate_report.record_error(message.str());
-        }
-    }
-
-    tlm_rate_report.throw_if_errors("[TELEMETRY] Recording rates that do not fit the app rate:");
 }
 
 // Worker function executed by each thread in the pool. Each worker claims 
