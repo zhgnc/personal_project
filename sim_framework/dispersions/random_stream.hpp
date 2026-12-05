@@ -26,7 +26,12 @@ public:
     // Every attitude is equally likely
     quat<double> random_quat();
 
+    // An app's seed for one run. Index 0 seeds the app's dispersions and get_seed(n) is index n
+    static uint64_t app_seed(uint64_t initial_seed, uint64_t run_number, int priority, uint64_t seed_index);
+
 private:
+    static uint64_t splitmix64(uint64_t value);
+
     std::mt19937_64 engine;
     std::normal_distribution<double> standard_normal{0.0, 1.0};
 };

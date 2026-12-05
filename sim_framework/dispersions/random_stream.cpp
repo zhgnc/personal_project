@@ -89,3 +89,24 @@ quat<double> RandomStream::random_quat() {
 
     return attitude;
 }
+
+// Mixing after each input keeps different combinations from landing on the same
+// seed, which XORing the inputs together would not (1 ^ 2 == 2 ^ 1)
+uint64_t RandomStream::app_seed(uint64_t initial_seed, uint64_t run_number, int priority, uint64_t seed_index) {
+    uint64_t seed = splitmix64(initial_seed);
+    seed          = splitmix64(seed ^ run_number);
+    seed          = splitmix64(seed ^ static_cast<uint64_t>(priority));
+    seed          = splitmix64(seed ^ seed_index);
+
+    return seed;
+}
+
+// SplitMix64's mixing function. Every step can be undone, so different inputs always
+// give different outputs, and changing one input bit changes about half the output bits
+uint64_t RandomStream::splitmix64(uint64_t value) {
+    value = value + 0x9e3779b97f4a7c15ULL;
+    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
+
+    return value ^ (value >> 31);
+}

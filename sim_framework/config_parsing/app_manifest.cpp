@@ -119,7 +119,6 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
     return valid_entry;
 }
 
-// An app's seeds start at (priority - 1) * max_seeds_per_app in its run, so priorities start at 1
 bool AppManifestParser::extract_priority(const YAML::Node& entry, std::size_t line, int& priority_out) {
     if (yaml_utilities.extract_int(entry, line, "priority", priority_out) == false) {
         return false;

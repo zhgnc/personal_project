@@ -9,8 +9,6 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     num_mc_runs          = get_yaml_value<size_t>(config, "number_of_monte_carlo_runs");
     num_threads          = get_yaml_value<size_t>(config, "number_of_threads");
     init_seed            = get_yaml_value<uint64_t>(config, "initial_random_seed");
-    seeds_per_run        = get_yaml_value<uint64_t>(config, "seeds_per_run");
-    max_seeds_per_app    = get_yaml_value<uint64_t>(config, "max_seeds_per_app");
     
     print_hdf5_file_tree   = get_yaml_value<bool>(config, "print_hdf5_file_format");
     print_file_attributes  = get_yaml_value<bool>(config, "print_hdf5_attributes_in_file_format");
@@ -37,13 +35,6 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     fastest_run_number         = 0;
     slowest_run_number         = 0;
 
-    bool no_seed_for_dispersions = max_seeds_per_app < 1;
-
-    if (no_seed_for_dispersions == true) {
-        throw std::runtime_error("[SimManager] `max_seeds_per_app` must be at least 1, since slot 0 seeds each "
-                                 "app's dispersions, got 0");
-    }
-
     bool too_many_threads = num_threads > SimConfig::max_thread_number;
 
     if (too_many_threads == true) {
@@ -54,7 +45,6 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     // Called here rather than in run() because a broken manifest stops the 
     // program as soon as SimManager is created rather than later
     build_apps_from_manifest(config, available_apps);
-    check_seeds_per_run();
 }
 
 void SimManager::run() {
@@ -98,36 +88,6 @@ void SimManager::build_apps_from_manifest(const YAML::Node& config, const AppCla
     AppManifest app_manifest = manifest_parser.parse();
 
     add_manifest_apps(app_manifest, available_apps, manifest_path);
-}
-
-// An app's seeds start at (priority - 1) * max_seeds_per_app in its run, so the highest
-// priority sets how many seeds each run needs
-void SimManager::check_seeds_per_run() const {
-    int highest_priority = 0;
-    std::string highest_priority_app;
-
-    for (std::size_t i = 0; i < app_count; i++) {
-        const SimAppBase& app = *app_prototypes[i].prototype;
-
-        bool priority_is_higher = app.priority() > highest_priority;
-
-        if (priority_is_higher == true) {
-            highest_priority     = app.priority();
-            highest_priority_app = app.name();
-        }
-    }
-
-    uint64_t seeds_needed = static_cast<uint64_t>(highest_priority) * max_seeds_per_app;
-
-    bool runs_could_share_seeds = seeds_per_run < seeds_needed;
-
-    if (runs_could_share_seeds == true) {
-        throw std::runtime_error("[SimManager] `seeds_per_run` is " + std::to_string(seeds_per_run) +
-                                 " but must be at least " + std::to_string(seeds_needed) + " because app '" +
-                                 highest_priority_app + "' has priority " + std::to_string(highest_priority) +
-                                 " and `max_seeds_per_app` is " + std::to_string(max_seeds_per_app) +
-                                 ", so runs never share seeds");
-    }
 }
 
 // Disabled apps are remembered so a connection to one can say so
@@ -196,7 +156,7 @@ void SimManager::load_app_config_files() {
 
         add_app_connections(app_connections);
 
-        AppRunner(app).check_config(max_seeds_per_app);
+        AppRunner(app).check_config();
     }
 }
 
@@ -398,8 +358,6 @@ SimSingleRunConfig SimManager::build_single_run_config(std::size_t run_number) {
     run_config.print_file_attributes  = print_file_attributes;
     run_config.total_mc_runs          = num_mc_runs;
     run_config.initial_random_seed    = init_seed;
-    run_config.seeds_per_run          = seeds_per_run;
-    run_config.max_seeds_per_app      = max_seeds_per_app;
 
     run_config.app_count = app_count;
 

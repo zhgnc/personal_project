@@ -27,9 +27,9 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 
 // Runs configure_model() on the prototype before the threads start, so every config
 // problem is reported up front
-void AppRunner::check_config(uint64_t max_seeds_per_app) {
+void AppRunner::check_config() {
     AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
-    ConfigDeclarations declare(config_reader, 0, max_seeds_per_app);
+    ConfigDeclarations declare(config_reader, 0, 0, app->priority());
 
     // A bad value is recorded rather than thrown so the whole file is reported at once,
     // which means the app's code keeps running with a member that was never filled. If
@@ -48,13 +48,13 @@ void AppRunner::check_config(uint64_t max_seeds_per_app) {
 }
 
 // The config was checked before the threads started, so this run's read cannot fail.
-// Slot 0 of the app's seed slice seeds its dispersions, in the order it reads them
-void AppRunner::configure_app(uint64_t run_seed_start, uint64_t max_seeds_per_app) {
-    uint64_t app_seed_start = run_seed_start + static_cast<uint64_t>(app->priority() - 1) * max_seeds_per_app;
+// Seed index 0 seeds the app's dispersions, drawn in the order it reads them
+void AppRunner::configure_app(uint64_t initial_seed, uint64_t run_number) {
+    uint64_t dispersion_seed = RandomStream::app_seed(initial_seed, run_number, app->priority(), 0);
 
-    RandomStream dispersion_stream(app_seed_start);
+    RandomStream dispersion_stream(dispersion_seed);
     AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream);
-    ConfigDeclarations declare(config_reader, app_seed_start, max_seeds_per_app);
+    ConfigDeclarations declare(config_reader, initial_seed, run_number, app->priority());
 
     app->configure_model(declare); // User defined code
 }

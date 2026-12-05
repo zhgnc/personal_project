@@ -77,8 +77,6 @@ struct SimSingleRunConfig {
     std::size_t run_number;
     std::size_t total_mc_runs;
     uint64_t initial_random_seed;
-    uint64_t seeds_per_run;
-    uint64_t max_seeds_per_app;
 };
 
 #endif

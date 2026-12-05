@@ -19,13 +19,12 @@
 #include <type_traits>
 
 #include "app_config_reader.hpp"
+#include "../dispersions/random_stream.hpp"
 
 class ConfigDeclarations {
 public:
-    // `app_seed_start` is the first of this app's `max_seeds_per_app` seeds for the run.
-    // Slot 0 seeds the app's dispersions, so get_seed() hands out the slots after it
-    ConfigDeclarations(AppConfigReader& reader, uint64_t app_seed_start, uint64_t max_seeds_per_app)
-    : wrapped_reader(reader), seed_start(app_seed_start), seed_count(max_seeds_per_app) {}
+    ConfigDeclarations(AppConfigReader& reader, uint64_t initial_random_seed, uint64_t current_run_number, int app_priority)
+    : wrapped_reader(reader), initial_seed(initial_random_seed), run_number(current_run_number), priority(app_priority) {}
 
     template<typename T>
     void config(const std::string& key, T& member) {
@@ -39,16 +38,14 @@ public:
         wrapped_reader.read_optional(key, member, default_value);
     }
 
-    // Seeds 1 to max_seeds_per_app - 1, different for every app and every run.
-    // Returns 0 during the check before the threads start
+    // A different seed for every app, run, and seed_index, starting at 1 since index 0
+    // seeds the app's dispersions. Returns 0 during the check before the threads start
     uint64_t get_seed(std::size_t seed_index) {
-        bool index_is_out_of_range = seed_index < 1 || seed_index >= seed_count;
+        bool index_is_dispersion_seed = seed_index == 0;
 
-        if (index_is_out_of_range == true) {
-            throw std::logic_error("[APP CONFIG] " + wrapped_reader.app_name() + ": get_seed(" +
-                                   std::to_string(seed_index) + ") is out of range. It takes 1 to "
-                                   "max_seeds_per_app - 1, and `max_seeds_per_app` is " + std::to_string(seed_count) +
-                                   " in the sim config (slot 0 seeds the app's dispersions)");
+        if (index_is_dispersion_seed == true) {
+            throw std::logic_error("[APP CONFIG] " + wrapped_reader.app_name() + ": get_seed(0) is the seed of the "
+                                   "app's dispersions, so get_seed() starts at 1");
         }
 
         bool checking_before_runs = wrapped_reader.checking_before_runs();
@@ -57,13 +54,14 @@ public:
             return 0;
         }
 
-        return seed_start + seed_index;
+        return RandomStream::app_seed(initial_seed, run_number, priority, seed_index);
     }
 
 private:
     AppConfigReader& wrapped_reader;
-    uint64_t seed_start;
-    uint64_t seed_count;
+    uint64_t initial_seed;
+    uint64_t run_number;
+    int priority;
 };
 
 #endif
