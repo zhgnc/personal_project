@@ -30,6 +30,7 @@ public:
 private:
     void build_apps_from_manifest(const YAML::Node& config, const AppClassList& available_apps);
     void add_manifest_apps(const AppManifest& app_manifest, const AppClassList& available_apps, const std::string& manifest_path);
+    void check_seeds_per_run() const;
     void sort_apps_by_priority();
     void load_app_config_files();
     void add_app_connections(const AppConnections& app_connections);
