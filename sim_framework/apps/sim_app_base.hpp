@@ -40,7 +40,7 @@ public:
     virtual ~SimAppBase() = default;
 
     // Virtual functions user defines
-    virtual void configure_model(ConfigDeclarations& config) = 0;
+    virtual void configure_model(ConfigDeclarations& declare) = 0;
     virtual void declare_io(IoDeclarations& io) = 0;
     virtual void initialize(SimControl& sim_ctrl) = 0;
     virtual void step(SimControl& sim_ctrl) = 0;

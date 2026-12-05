@@ -30,10 +30,10 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 // missing or wrong, those config errors are the real cause and are reported instead
 void AppRunner::check_config() {
     AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
-    ConfigDeclarations config(config_reader, 0);
+    ConfigDeclarations declare(config_reader, 0);
 
     try {
-        app->configure_model(config); // User defined code
+        app->configure_model(declare); // User defined code
     } catch (...) {
         config_reader.throw_if_errors();
         throw;
@@ -50,9 +50,9 @@ void AppRunner::configure_app(uint64_t run_seed_start) {
 
     RandomStream dispersion_stream(app_seed_start);
     AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream);
-    ConfigDeclarations config(config_reader, app_seed_start);
+    ConfigDeclarations declare(config_reader, app_seed_start);
 
-    app->configure_model(config); // User defined code
+    app->configure_model(declare); // User defined code
 }
 
 // Inputs are copied in first, so the app starts from what the apps before it set up

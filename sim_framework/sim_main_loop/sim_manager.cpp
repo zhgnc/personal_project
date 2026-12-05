@@ -193,11 +193,11 @@ void SimManager::check_connections_against_disabled_apps() const {
         const IoConfigSpec& spec = io_connection_specs[i];
 
         for (std::size_t k = 0; k < disabled_app_count; k++) {
-            bool source_app_is_disabled = spec.from_app == disabled_app_names[k];
+            bool source_app_is_disabled = spec.from_app_name == disabled_app_names[k];
 
             if (source_app_is_disabled == true) {
                 disabled_app_report.record_error(spec.config_file_name + ": " + spec.destination_app + "." +
-                                                 spec.input + ": Source app '" + spec.from_app +
+                                                 spec.input_port_name + ": Source app '" + spec.from_app_name +
                                                  "' is disabled in the app manifest (enabled: false)");
             }
         }
@@ -226,7 +226,8 @@ void SimManager::validate_apps() {
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];
 
-        validation_registry->connect(spec.destination_app, spec.input, spec.from_app, spec.from_port, spec.config_file_name);
+        validation_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name,
+                                     spec.config_file_name);
     }
 
     validation_registry->resolve_and_validate();

@@ -5,9 +5,9 @@
 // seeds for the run. The reader behind it belongs to the framework, the same way
 // IoDeclarations only lets declare_io() name ports.
 //
-//   config.param("angle_random_walk_1_sigma", model_config.arw_1_sigma);
-//   config.param_optional("outages_enabled", model_config.outages_enabled, false);
-//   model_config.random_seed = config.get_seed(1);
+//   declare.config("angle_random_walk_1_sigma", model_config.arw_1_sigma);
+//   declare.config_optional("outages_enabled", model_config.outages_enabled, false);
+//   model_config.random_seed = declare.get_seed(1);
 //
 // Whether a value is a constant or a dispersion is decided in the YAML file; see
 // app_config_reader.hpp for the dispersions and member types.
@@ -28,14 +28,14 @@ public:
     ConfigDeclarations(AppConfigReader& reader, uint64_t app_seed_start) : wrapped_reader(reader), seed_start(app_seed_start) {}
 
     template<typename T>
-    void param(const std::string& key, T& member) {
+    void config(const std::string& key, T& member) {
         wrapped_reader.read(key, member);
     }
 
     // Uses `default_value` when the file does not have the key. The type comes
     // from the member, so a default written as 1 works for a double
     template<typename T>
-    void param_optional(const std::string& key, T& member, const std::type_identity_t<T>& default_value) {
+    void config_optional(const std::string& key, T& member, const std::type_identity_t<T>& default_value) {
         wrapped_reader.read_optional(key, member, default_value);
     }
 

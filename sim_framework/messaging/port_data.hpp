@@ -110,9 +110,9 @@ struct AppIoInfo {
 
 struct IoConfigSpec {
     std::string destination_app;
-    std::string input;
-    std::string from_app;
-    std::string from_port;
+    std::string input_port_name;
+    std::string from_app_name;
+    std::string from_port_name;
     std::string config_file_name;
 };
 
