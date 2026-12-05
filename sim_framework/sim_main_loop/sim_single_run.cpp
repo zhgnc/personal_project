@@ -86,13 +86,17 @@ void SimSingleRun::setup() {
                                                   sim_rate_hz,
                                                   sim_step_count);
 
-    setup_io();
-
-    Recorder::configure(*logger, *io_registry, tlm_settings);
-
     // TODO: Refactor sim_ctrl
     update_accessible_sim_data();
     SimControl sim_ctrl = make_ctrl();
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        app_runners[i].configure_app(sim_ctrl);
+    }
+
+    setup_io();
+
+    Recorder::configure(*logger, *io_registry, tlm_settings);
 
     for (std::size_t i = 0; i < app_count; i++) {
         app_runners[i].initialize_app(sim_ctrl);

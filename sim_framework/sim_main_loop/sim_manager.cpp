@@ -146,8 +146,7 @@ void SimManager::display_sorted_app_info() {
   std::cout << "\n";
 }
 
-// Reads each app's connections, then fills its prototype's config members. Every
-// run's app is a copy of its prototype, so each run starts with those values set
+// Reads each app's connections and checks its config once, before the threads start
 void SimManager::load_app_config_files() {
     for (std::size_t i = 0; i < app_count; i++) {
         SimAppBase& app = *app_prototypes[i].prototype;
@@ -157,13 +156,7 @@ void SimManager::load_app_config_files() {
 
         add_app_connections(app_connections);
 
-        AppConfigReader config_reader(app.name(), app.config_file());
-        ConfigDeclarations config(config_reader);
-
-        app.configure_model(config); // User defined code
-
-        config_reader.check_unread_keys();
-        config_reader.throw_if_errors();
+        AppRunner(app).check_config();
     }
 }
 

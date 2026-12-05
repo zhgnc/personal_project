@@ -25,6 +25,32 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
     throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its rate", app_rate_hz, app_dt_usec);
 }
 
+// Runs configure_model() on the prototype before the threads start, so every config
+// problem is reported up front. When the app's own code throws because a value was
+// missing or wrong, those config errors are the real cause and are reported instead
+void AppRunner::check_config() {
+    AppConfigReader config_reader(app->name(), app->config_file());
+    ConfigDeclarations config(config_reader, nullptr);
+
+    try {
+        app->configure_model(config); // User defined code
+    } catch (...) {
+        config_reader.throw_if_errors();
+        throw;
+    }
+
+    config_reader.check_unread_keys();
+    config_reader.throw_if_errors();
+}
+
+// The config was checked before the threads started, so this run's read cannot fail
+void AppRunner::configure_app(SimControl& sim_ctrl) {
+    AppConfigReader config_reader(app->name(), app->config_file());
+    ConfigDeclarations config(config_reader, &sim_ctrl);
+
+    app->configure_model(config); // User defined code
+}
+
 // Inputs are copied in first, so the app starts from what the apps before it set up
 void AppRunner::initialize_app(SimControl& sim_ctrl) {
     io_registry->copy_data(*io_plan);
