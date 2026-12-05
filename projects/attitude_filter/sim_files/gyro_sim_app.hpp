@@ -10,29 +10,24 @@ class GyroSimApp : public SimAppBase {
 public:
     using SimAppBase::SimAppBase;
 
-    void configure_model(const std::string& path_to_config, SimControl& sim_ctrl) override {
-        YAML::Node app_config = load_yaml_file(path_to_config)["app_config"];
+    void configure_model(ConfigDeclarations& declare) override {
+        gyro_config model_config;
 
-        // Parse yaml config for gyro model
-        gyro_config config_data;
+        declare.config("angle_random_walk_1_sigma", model_config.arw_1_sigma);
+        declare.config("rate_random_walk_1_sigma",  model_config.rrw_1_sigma);
+        declare.config("turn_on_bias_rps",          model_config.init_bias_rps);
+        declare.config("misalignments_rad",         model_config.misalignments_rad);
+        declare.config("q_body_to_gyro",            model_config.q_body_to_gyro);
+        model_config.random_seed = declare.get_seed(1);
 
-        config_data.arw_1_sigma    = get_yaml_value<double>(app_config, "angle_random_walk_1_sigma");
-        config_data.rrw_1_sigma    = get_yaml_value<double>(app_config, "rate_random_walk_1_sigma");
-        config_data.q_body_to_gyro = static_cast<quat<double>>(get_yaml_value<std::array<double, 4>>(app_config, "q_body_to_gyro"));
-        config_data.random_seed    = sim_ctrl.get_seed();
+        vector<double, 3> scale_factors_ppm;
+        declare.config("scale_factors_ppm", scale_factors_ppm);
 
-        double init_bias_1_sigma    = get_yaml_value<double>(app_config, "turn_on_bias_1_sigma_rps");
-        double sf_1_sigma_ppm       = get_yaml_value<double>(app_config, "scale_factor_1_sigma_ppm");
-        double misalign_1_sigma_rad = get_yaml_value<double>(app_config, "misalignments_1_sigma_rad");
-
-        for (std::size_t i = 0; i < config_data.init_bias_rps.num_rows; i++) {
-            config_data.init_bias_rps(i)     = init_bias_1_sigma       * sim_ctrl.sample_normal(0.0, 1.0);
-            config_data.scale_factors(i)     = sf_1_sigma_ppm * (1e-6) * sim_ctrl.sample_uniform(-1.0, 1.0);
-            config_data.misalignments_rad(i) = misalign_1_sigma_rad    * sim_ctrl.sample_normal(0.0, 1.0);
+        for (std::size_t i = 0; i < scale_factors_ppm.num_rows; i++) {
+            model_config.scale_factors(i) = scale_factors_ppm(i) * 1e-6;
         }
 
-        // Construct gyro model with configuration data
-        gyro = GyroModel(config_data);
+        gyro = GyroModel(model_config);
     }
 
     void declare_io(IoDeclarations& io) override {
@@ -49,6 +44,10 @@ public:
         io.tlm_debug("scale_factors",           gyro.outputs.scale_factors);
         io.tlm_debug("misalignments",           gyro.outputs.misalignments);
         io.tlm_debug("seed",                    gyro.outputs.seed);
+    }
+
+    void initialize(SimControl& sim_ctrl) override {
+        (void)sim_ctrl; // Tells compiler that I know this variable is unused
     }
 
     void step(SimControl& sim_ctrl) override {

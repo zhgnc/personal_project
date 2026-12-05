@@ -11,23 +11,31 @@ class StarTrackerSimApp : public SimAppBase {
 public:
     using SimAppBase::SimAppBase;
 
-    void configure_model(const std::string& path_to_config, SimControl& sim_ctrl) override {
-        YAML::Node app_config = load_yaml_file(path_to_config)["app_config"];
+    void configure_model(ConfigDeclarations& declare) override {
+        star_tracker_config model_config;
 
-        star_tracker_config config_data;
+        double x_axis_noise_deg_1_sigma = 0.0;
+        double y_axis_noise_deg_1_sigma = 0.0;
+        double z_axis_noise_deg_1_sigma = 0.0;
+        double max_rate_dps             = 0.0;
 
-        config_data.x_axis_noise_rad_1_sigma = get_yaml_value<double>(app_config, "x_axis_noise_deg_1_sigma") * M_PI / 180.0;
-        config_data.y_axis_noise_rad_1_sigma = get_yaml_value<double>(app_config, "y_axis_noise_deg_1_sigma") * M_PI / 180.0;
-        config_data.z_axis_noise_rad_1_sigma = get_yaml_value<double>(app_config, "z_axis_noise_deg_1_sigma") * M_PI / 180.0;
-        config_data.max_rate_rps             = get_yaml_value<double>(app_config, "max_rate_dps")             * M_PI / 180.0;
+        declare.config("x_axis_noise_deg_1_sigma", x_axis_noise_deg_1_sigma);
+        declare.config("y_axis_noise_deg_1_sigma", y_axis_noise_deg_1_sigma);
+        declare.config("z_axis_noise_deg_1_sigma", z_axis_noise_deg_1_sigma);
+        declare.config("max_rate_dps",             max_rate_dps);
 
-        config_data.q_body_to_star_tracker   = get_yaml_value<std::array<double, 4>>(app_config, "q_body_to_star_tracker");
-        config_data.manual_outage_start_sec  = get_yaml_value<double>(app_config, "manual_outage_start_sec");
-        config_data.manual_outage_stop_sec   = get_yaml_value<double>(app_config, "manual_outage_stop_sec");
-        config_data.outages_enabled          = get_yaml_value<bool>(app_config, "outages_enabled");
-        config_data.random_seed              = sim_ctrl.get_seed();
+        model_config.x_axis_noise_rad_1_sigma = x_axis_noise_deg_1_sigma * M_PI / 180.0;
+        model_config.y_axis_noise_rad_1_sigma = y_axis_noise_deg_1_sigma * M_PI / 180.0;
+        model_config.z_axis_noise_rad_1_sigma = z_axis_noise_deg_1_sigma * M_PI / 180.0;
+        model_config.max_rate_rps             = max_rate_dps             * M_PI / 180.0;
 
-        star_tracker = StarTrackerModel(config_data);
+        declare.config("q_body_to_star_tracker",  model_config.q_body_to_star_tracker);
+        declare.config("manual_outage_start_sec", model_config.manual_outage_start_sec);
+        declare.config("manual_outage_stop_sec",  model_config.manual_outage_stop_sec);
+        declare.config("outages_enabled",         model_config.outages_enabled);
+        model_config.random_seed = declare.get_seed(1);
+
+        star_tracker = StarTrackerModel(model_config);
     }
 
     void declare_io(IoDeclarations& io) override {
@@ -42,6 +50,10 @@ public:
 
         io.tlm_debug("measurement_error_rad", star_tracker.outputs.measurement_error_rad);
         io.tlm_debug("seed",                  star_tracker.outputs.seed);
+    }
+
+    void initialize(SimControl& sim_ctrl) override {
+        (void)sim_ctrl; // Tells compiler that I know this variable is unused
     }
 
     void step(SimControl& sim_ctrl) override {
