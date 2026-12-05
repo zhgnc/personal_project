@@ -23,7 +23,6 @@ struct SimConfig {
     static constexpr std::size_t max_app_output_number     = 64;  // Published ports for one app
     static constexpr std::size_t max_app_config_key_number = 64;  // app_config values one app reads
     static constexpr std::size_t max_config_value_elements = 64;  // Elements in one app_config value (e.g. an 8x8 matrix)
-    static constexpr std::size_t seeds_per_app             = 10;  // Seeds per app per run: slot 0 for dispersions, 1-9 for get_seed()
     static constexpr std::size_t max_wiring_report_number  = 64;  // Stored errors per report
 
     static std::string capacity_message(const std::string& what_exceeded_limit, const char* limit_name, std::size_t limit_value) {

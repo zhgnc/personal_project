@@ -15,8 +15,8 @@ public:
     explicit AppRunner(SimAppBase& app_to_run);
 
     void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
-    void check_config();
-    void configure_app(uint64_t run_seed_start);
+    void check_config(uint64_t max_seeds_per_app);
+    void configure_app(uint64_t run_seed_start, uint64_t max_seeds_per_app);
     void initialize_app(SimControl& sim_ctrl);
     void attach_io(IoRegistry& registry, const AppIoInfo& plan);
     void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);

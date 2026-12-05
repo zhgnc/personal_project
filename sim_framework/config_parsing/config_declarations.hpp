@@ -19,13 +19,13 @@
 #include <type_traits>
 
 #include "app_config_reader.hpp"
-#include "../sim_config.hpp"
 
 class ConfigDeclarations {
 public:
-    // `app_seed_start` is the first seed of this app's slice for the run. Slot 0
-    // seeds the app's dispersions, so get_seed() hands out the slots after it
-    ConfigDeclarations(AppConfigReader& reader, uint64_t app_seed_start) : wrapped_reader(reader), seed_start(app_seed_start) {}
+    // `app_seed_start` is the first of this app's `max_seeds_per_app` seeds for the run.
+    // Slot 0 seeds the app's dispersions, so get_seed() hands out the slots after it
+    ConfigDeclarations(AppConfigReader& reader, uint64_t app_seed_start, uint64_t max_seeds_per_app)
+    : wrapped_reader(reader), seed_start(app_seed_start), seed_count(max_seeds_per_app) {}
 
     template<typename T>
     void config(const std::string& key, T& member) {
@@ -39,16 +39,16 @@ public:
         wrapped_reader.read_optional(key, member, default_value);
     }
 
-    // Seeds 1 to SimConfig::seeds_per_app - 1, different for every app and every run.
+    // Seeds 1 to max_seeds_per_app - 1, different for every app and every run.
     // Returns 0 during the check before the threads start
     uint64_t get_seed(std::size_t seed_index) {
-        bool index_is_out_of_range = seed_index < 1 || seed_index >= SimConfig::seeds_per_app;
+        bool index_is_out_of_range = seed_index < 1 || seed_index >= seed_count;
 
         if (index_is_out_of_range == true) {
             throw std::logic_error("[APP CONFIG] " + wrapped_reader.app_name() + ": get_seed(" +
-                                   std::to_string(seed_index) + ") is out of range. Each app has seeds 1 to " +
-                                   std::to_string(SimConfig::seeds_per_app - 1) +
-                                   " (SimConfig::seeds_per_app, with slot 0 seeding its dispersions)");
+                                   std::to_string(seed_index) + ") is out of range. It takes 1 to "
+                                   "max_seeds_per_app - 1, and `max_seeds_per_app` is " + std::to_string(seed_count) +
+                                   " in the sim config (slot 0 seeds the app's dispersions)");
         }
 
         bool checking_before_runs = wrapped_reader.checking_before_runs();
@@ -63,6 +63,7 @@ public:
 private:
     AppConfigReader& wrapped_reader;
     uint64_t seed_start;
+    uint64_t seed_count;
 };
 
 #endif

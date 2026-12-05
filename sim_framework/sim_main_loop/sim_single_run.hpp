@@ -70,6 +70,7 @@ private:
 
     uint64_t initial_seed;
     uint64_t seeds_per_run;
+    uint64_t max_seeds_per_app;
 
     // Runtime data
     uint64_t current_sim_time_usec;

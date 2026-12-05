@@ -14,6 +14,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     total_mc_runs          = config_data.total_mc_runs;
     initial_seed           = config_data.initial_random_seed;
     seeds_per_run          = config_data.seeds_per_run;
+    max_seeds_per_app      = config_data.max_seeds_per_app;
     app_count              = config_data.app_count;
     io_connection_count    = config_data.io_connection_count;
 
@@ -93,7 +94,7 @@ void SimSingleRun::setup() {
     uint64_t run_seed_start = initial_seed + run_number * seeds_per_run;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].configure_app(run_seed_start);
+        app_runners[i].configure_app(run_seed_start, max_seeds_per_app);
     }
 
     setup_io();
