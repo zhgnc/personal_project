@@ -26,12 +26,16 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 }
 
 // Runs configure_model() on the prototype before the threads start, so every config
-// problem is reported up front. When the app's own code throws because a value was
-// missing or wrong, those config errors are the real cause and are reported instead
+// problem is reported up front
 void AppRunner::check_config(uint64_t max_seeds_per_app) {
     AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
     ConfigDeclarations declare(config_reader, 0, max_seeds_per_app);
 
+    // A bad value is recorded rather than thrown so the whole file is reported at once,
+    // which means the app's code keeps running with a member that was never filled. If
+    // the app's own checks then throw (e.g. a missing period left at 0 fails "period
+    // must be positive"), the catch reports the recorded config errors instead, since
+    // they are the real cause. With no config errors, the app's exception is rethrown
     try {
         app->configure_model(declare); // User defined code
     } catch (...) {

@@ -209,9 +209,9 @@ bool AppConfigReader::read_number(const YAML::Node& node, std::size_t line, cons
 
     double number = 0.0;
 
-    try {
-        number = node.as<double>();
-    } catch (const YAML::Exception&) {
+    bool value_is_a_number = YAML::convert<double>::decode(node, number);
+
+    if (value_is_a_number == false) {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + label + " must be " + expected + ", got '" +
                                     node.as<std::string>() + "'");
         return false;
