@@ -16,8 +16,8 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     print_io_report        = get_yaml_value<bool>(config, "print_io_report");
     sim_stats_report_level = static_cast<uint8_t>(get_yaml_value<int>(config, "sim_stats_report_level"));
 
-    base_file_name       = get_yaml_value<std::string>(config, "base_file_name");
-    output_directory     = get_yaml_value<std::string>(config, "logging_file_save_directory");
+    base_logging_file_name = get_yaml_value<std::string>(config, "base_logging_file_name");
+    output_directory       = get_yaml_value<std::string>(config, "logging_file_save_directory");
 
     app_count                = 0;
     disabled_app_count       = 0;
@@ -358,17 +358,17 @@ void SimManager::display_run_summary() {
 SimSingleRunConfig SimManager::build_single_run_config(std::size_t run_number) {
     SimSingleRunConfig run_config;
     
-    run_config.start_time_sec        = start_time_sec;
-    run_config.stop_time_sec         = stop_time_sec;
-    run_config.sim_rate_hz           = sim_rate_hz;
-    run_config.base_file_name        = base_file_name;
-    run_config.output_directory      = output_directory;
-    run_config.run_number            = run_number;
-    run_config.print_hdf5_file_tree  = print_hdf5_file_tree;
-    run_config.print_file_attributes = print_file_attributes;
-    run_config.total_mc_runs         = num_mc_runs;
-    run_config.initial_random_seed   = init_seed;
-    run_config.seeds_per_run         = seeds_per_run;
+    run_config.start_time_sec         = start_time_sec;
+    run_config.stop_time_sec          = stop_time_sec;
+    run_config.sim_rate_hz            = sim_rate_hz;
+    run_config.base_logging_file_name = base_logging_file_name;
+    run_config.output_directory       = output_directory;
+    run_config.run_number             = run_number;
+    run_config.print_hdf5_file_tree   = print_hdf5_file_tree;
+    run_config.print_file_attributes  = print_file_attributes;
+    run_config.total_mc_runs          = num_mc_runs;
+    run_config.initial_random_seed    = init_seed;
+    run_config.seeds_per_run          = seeds_per_run;
 
     run_config.app_count = app_count;
 

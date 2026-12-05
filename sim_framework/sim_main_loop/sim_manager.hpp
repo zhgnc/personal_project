@@ -65,7 +65,7 @@ private:
     uint64_t init_seed;
     uint64_t seeds_per_run;
 
-    std::string base_file_name;
+    std::string base_logging_file_name;
     std::string output_directory;
 
     bool print_hdf5_file_tree;

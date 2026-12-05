@@ -3,30 +3,30 @@
 #include <format>
 
 SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
-    print_hdf5_file_tree  = config_data.print_hdf5_file_tree;
-    print_file_attributes = config_data.print_file_attributes;
-    output_directory      = config_data.output_directory;
-    base_file_name        = config_data.base_file_name;
-    start_time_sec        = config_data.start_time_sec;
-    stop_time_sec         = config_data.stop_time_sec;
-    sim_rate_hz           = config_data.sim_rate_hz;
-    run_number            = config_data.run_number;
-    total_mc_runs         = config_data.total_mc_runs;
-    initial_seed          = config_data.initial_random_seed;
-    seeds_per_run         = config_data.seeds_per_run;
-    app_count             = config_data.app_count;
-    io_connection_count   = config_data.io_connection_count;
+    print_hdf5_file_tree   = config_data.print_hdf5_file_tree;
+    print_file_attributes  = config_data.print_file_attributes;
+    output_directory       = config_data.output_directory;
+    base_logging_file_name = config_data.base_logging_file_name;
+    start_time_sec         = config_data.start_time_sec;
+    stop_time_sec          = config_data.stop_time_sec;
+    sim_rate_hz            = config_data.sim_rate_hz;
+    run_number             = config_data.run_number;
+    total_mc_runs          = config_data.total_mc_runs;
+    initial_seed           = config_data.initial_random_seed;
+    seeds_per_run          = config_data.seeds_per_run;
+    app_count              = config_data.app_count;
+    io_connection_count    = config_data.io_connection_count;
 
-    stop_time_usec        = static_cast<uint64_t>(stop_time_sec * sec2usec);
-    sim_dt_sec            = 1.0 / sim_rate_hz;
-    sim_dt_usec           = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
-    current_sim_time_sec  = start_time_sec;
-    current_sim_time_usec = static_cast<uint64_t>(start_time_sec * sec2usec);
-    sim_step_count        = 0;
-    stop_type             = StopType::NoStop;
-    stop_reason           = StopReason::ReachedConfiguredStopTime;
-    stop_message          = "None Provided";
-    actual_stop_time_sec  = stop_time_sec; 
+    stop_time_usec         = static_cast<uint64_t>(stop_time_sec * sec2usec);
+    sim_dt_sec             = 1.0 / sim_rate_hz;
+    sim_dt_usec            = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
+    current_sim_time_sec   = start_time_sec;
+    current_sim_time_usec  = static_cast<uint64_t>(start_time_sec * sec2usec);
+    sim_step_count         = 0;
+    stop_type              = StopType::NoStop;
+    stop_reason            = StopReason::ReachedConfiguredStopTime;
+    stop_message           = "None Provided";
+    actual_stop_time_sec   = stop_time_sec;
     
     for (std::size_t i = 0; i < app_count; i++) {
         apps[i]         = std::move(config_data.apps[i]);
@@ -74,7 +74,7 @@ void SimSingleRun::setup() {
 
     }
 
-    std::string file_name = std::format("{}_RUN_{:05}.hdf5", base_file_name, run_number);
+    std::string file_name = std::format("{}_RUN_{:05}.hdf5", base_logging_file_name, run_number);
     std::string full_path = output_directory + "/" + file_name;
 
     logger = std::make_unique<Logger>(full_path);
