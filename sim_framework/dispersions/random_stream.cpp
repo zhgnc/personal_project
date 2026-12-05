@@ -1,6 +1,5 @@
 #include "random_stream.hpp"
 
-#include <array>
 #include <cmath>
 
 RandomStream::RandomStream(uint64_t seed) {
@@ -15,6 +14,10 @@ double RandomStream::uniform(double min, double max) {
 int64_t RandomStream::uniform_int(int64_t min, int64_t max) {
     std::uniform_int_distribution<int64_t> distribution(min, max);
     return distribution(engine);
+}
+
+double RandomStream::gaussian(double mean, double std) {
+    return mean + std * standard_normal(engine);
 }
 
 double RandomStream::gaussian(double mean, double std, double limit_sigma) {
@@ -62,32 +65,13 @@ int64_t RandomStream::poisson(double mean) {
 // Four standard normal components, normalized: this gives every attitude the same
 // chance, where uniform components would favor some attitudes over others
 quat<double> RandomStream::random_quat() {
-    std::array<double, 4> components;
-    double length_squared = 0.0;
-
-    bool too_short_to_normalize = true;
-
-    while (too_short_to_normalize == true) {
-        length_squared = 0.0;
-
-        for (std::size_t i = 0; i < 4; i++) {
-            components[i]   = standard_normal(engine);
-            length_squared += components[i] * components[i];
-        }
-
-        too_short_to_normalize = length_squared < 1e-12;
-    }
-
-    double length = std::sqrt(length_squared);
+    quat<double> attitude;
 
     for (std::size_t i = 0; i < 4; i++) {
-        components[i] = components[i] / length;
+        attitude(i) = standard_normal(engine);
     }
 
-    quat<double> attitude;
-    attitude = components;
-
-    return attitude;
+    return attitude.normalize();
 }
 
 // Mixing after each input keeps different combinations from landing on the same

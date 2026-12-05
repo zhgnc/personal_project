@@ -16,6 +16,8 @@ public:
     double uniform(double min, double max);
     int64_t uniform_int(int64_t min, int64_t max); // min and max are both possible
 
+    double gaussian(double mean, double std);
+
     // Draws again whenever the value lands more than limit_sigma standard deviations out
     double gaussian(double mean, double std, double limit_sigma);
 
