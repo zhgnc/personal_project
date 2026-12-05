@@ -13,6 +13,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     run_number            = config_data.run_number;
     total_mc_runs         = config_data.total_mc_runs;
     initial_seed          = config_data.initial_random_seed;
+    seeds_per_run         = config_data.seeds_per_run;
     app_count             = config_data.app_count;
     io_connection_count   = config_data.io_connection_count;
 
@@ -22,7 +23,6 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     current_sim_time_sec  = start_time_sec;
     current_sim_time_usec = static_cast<uint64_t>(start_time_sec * sec2usec);
     sim_step_count        = 0;
-    current_seed          = 0;
     stop_type             = StopType::NoStop;
     stop_reason           = StopReason::ReachedConfiguredStopTime;
     stop_message          = "None Provided";
@@ -90,8 +90,10 @@ void SimSingleRun::setup() {
     update_accessible_sim_data();
     SimControl sim_ctrl = make_ctrl();
 
+    uint64_t run_seed_start = initial_seed + run_number * seeds_per_run;
+
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].configure_app(sim_ctrl);
+        app_runners[i].configure_app(run_seed_start);
     }
 
     setup_io();
@@ -186,20 +188,11 @@ void SimSingleRun::teardown() {
 SimControl SimSingleRun::make_ctrl() {
     return SimControl(accessible_sim_data,
                       [this](StopType t, StopReason r, const std::string& m) { end_sim(t, r, m); },
-                      [this]() { return get_seed(); },
-                      *logger,
-                      run_number);
+                      *logger);
 }
 
 void SimSingleRun::update_accessible_sim_data() {
     accessible_sim_data = SimControl::AccessibleSimData{current_sim_time_sec, sim_dt_sec, sim_rate_hz, sim_step_count};
-}
-
-uint64_t SimSingleRun::get_seed() {
-    uint64_t seed_output = run_number + current_seed;
-    current_seed = current_seed + 1;
-
-    return seed_output; // Returns value of `current_seed` and then increments by 1
 }
 
 void SimSingleRun::end_sim(const StopType& type, const StopReason& reason, const std::string& message) {

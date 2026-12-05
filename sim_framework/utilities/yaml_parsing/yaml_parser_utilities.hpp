@@ -49,11 +49,11 @@ public:
     const std::string& path() const { return file_path; }
 
     static std::size_t line_of(const YAML::Node& node);
+    static std::string joined_map_keys(const YAML::Node& map_node);
     static std::string line_label(std::size_t line);
 
 private:
     bool extract_single_value(const YAML::Node& entry, std::size_t line, const char* key, YAML::Node& node_out);
-    static std::string joined_map_keys(const YAML::Node& map_node);
 
     std::string config_step;
     std::string file_owner;

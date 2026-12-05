@@ -1,33 +1,31 @@
 #ifndef CONFIG_DECLARATIONS_HPP
 #define CONFIG_DECLARATIONS_HPP
 
-// What an app's configure_model() receives: its `app_config:` values and the
-// run's randomness, which is everything needed to build the model. The reader
-// behind it belongs to the framework, the same way IoDeclarations only lets
-// declare_io() name ports.
+// What an app's configure_model() receives: its `app_config:` values and its
+// seeds for the run. The reader behind it belongs to the framework, the same way
+// IoDeclarations only lets declare_io() name ports.
 //
 //   config.param("angle_random_walk_1_sigma", model_config.arw_1_sigma);
 //   config.param_optional("outages_enabled", model_config.outages_enabled, false);
-//   model_config.random_seed = config.get_seed();
+//   model_config.random_seed = config.get_seed(1);
 //
-// Supported member types: bool, int, double, std::string, quat<double> and
-// vector<double, N> (both written as a list of numbers in the file)
-//
-// configure_model() also runs once before the threads start, to report every
-// config problem up front. There is no run yet, so the randomness calls return
-// placeholders then: seed 0, and the mean or midpoint of each draw.
+// Whether a value is a constant or a dispersion is decided in the YAML file; see
+// app_config_reader.hpp for the dispersions and member types.
 
+#include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 
 #include "app_config_reader.hpp"
-#include "../sim_main_loop/sim_control.hpp"
+#include "../sim_config.hpp"
 
 class ConfigDeclarations {
 public:
-    // `sim_ctrl` is nullptr during the check before the threads start
-    ConfigDeclarations(AppConfigReader& reader, SimControl* sim_ctrl) : wrapped_reader(reader), run_ctrl(sim_ctrl) {}
+    // `app_seed_start` is the first seed of this app's slice for the run. Slot 0
+    // seeds the app's dispersions, so get_seed() hands out the slots after it
+    ConfigDeclarations(AppConfigReader& reader, uint64_t app_seed_start) : wrapped_reader(reader), seed_start(app_seed_start) {}
 
     template<typename T>
     void param(const std::string& key, T& member) {
@@ -41,49 +39,30 @@ public:
         wrapped_reader.read_optional(key, member, default_value);
     }
 
-    uint64_t get_seed() {
-        bool checking_before_runs = run_ctrl == nullptr;
+    // Seeds 1 to SimConfig::seeds_per_app - 1, different for every app and every run.
+    // Returns 0 during the check before the threads start
+    uint64_t get_seed(std::size_t seed_index) {
+        bool index_is_out_of_range = seed_index < 1 || seed_index >= SimConfig::seeds_per_app;
+
+        if (index_is_out_of_range == true) {
+            throw std::logic_error("[APP CONFIG] " + wrapped_reader.app_name() + ": get_seed(" +
+                                   std::to_string(seed_index) + ") is out of range. Each app has seeds 1 to " +
+                                   std::to_string(SimConfig::seeds_per_app - 1) +
+                                   " (SimConfig::seeds_per_app, with slot 0 seeding its dispersions)");
+        }
+
+        bool checking_before_runs = wrapped_reader.checking_before_runs();
 
         if (checking_before_runs == true) {
             return 0;
         }
 
-        return run_ctrl->get_seed();
-    }
-
-    double sample_normal(double mean, double std) {
-        bool checking_before_runs = run_ctrl == nullptr;
-
-        if (checking_before_runs == true) {
-            return mean;
-        }
-
-        return run_ctrl->sample_normal(mean, std);
-    }
-
-    double sample_uniform(double lower_bound, double upper_bound) {
-        bool checking_before_runs = run_ctrl == nullptr;
-
-        if (checking_before_runs == true) {
-            return (lower_bound + upper_bound) / 2.0;
-        }
-
-        return run_ctrl->sample_uniform(lower_bound, upper_bound);
-    }
-
-    double sample_uniform_percent(double mean, double percent) {
-        bool checking_before_runs = run_ctrl == nullptr;
-
-        if (checking_before_runs == true) {
-            return mean;
-        }
-
-        return run_ctrl->sample_uniform_percent(mean, percent);
+        return seed_start + seed_index;
     }
 
 private:
     AppConfigReader& wrapped_reader;
-    SimControl* run_ctrl;
+    uint64_t seed_start;
 };
 
 #endif

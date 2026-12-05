@@ -52,6 +52,7 @@ private:
     bool check_apps_is_a_list(const YAML::Node& apps);
     AppManifest read_apps(const YAML::Node& apps);
     bool parse_entry(const YAML::Node& entry, std::size_t entry_number, AppManifestEntry& app_out);
+    bool extract_priority(const YAML::Node& entry, std::size_t line, int& priority_out);
     bool extract_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out);
     bool extract_tlm_level(const YAML::Node& entry, std::size_t line, AppTlmLevel& level_out);
     bool extract_config_path(const YAML::Node& entry, std::size_t line, std::string& config_path_out);

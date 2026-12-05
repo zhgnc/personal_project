@@ -29,8 +29,8 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 // problem is reported up front. When the app's own code throws because a value was
 // missing or wrong, those config errors are the real cause and are reported instead
 void AppRunner::check_config() {
-    AppConfigReader config_reader(app->name(), app->config_file());
-    ConfigDeclarations config(config_reader, nullptr);
+    AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
+    ConfigDeclarations config(config_reader, 0);
 
     try {
         app->configure_model(config); // User defined code
@@ -43,10 +43,14 @@ void AppRunner::check_config() {
     config_reader.throw_if_errors();
 }
 
-// The config was checked before the threads started, so this run's read cannot fail
-void AppRunner::configure_app(SimControl& sim_ctrl) {
-    AppConfigReader config_reader(app->name(), app->config_file());
-    ConfigDeclarations config(config_reader, &sim_ctrl);
+// The config was checked before the threads started, so this run's read cannot fail.
+// Slot 0 of the app's seed slice seeds its dispersions, in the order it reads them
+void AppRunner::configure_app(uint64_t run_seed_start) {
+    uint64_t app_seed_start = run_seed_start + static_cast<uint64_t>(app->priority() - 1) * SimConfig::seeds_per_app;
+
+    RandomStream dispersion_stream(app_seed_start);
+    AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream);
+    ConfigDeclarations config(config_reader, app_seed_start);
 
     app->configure_model(config); // User defined code
 }
