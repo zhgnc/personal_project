@@ -49,7 +49,7 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
 
 void SimManager::run() {
     sort_apps_by_priority();
-    load_app_connections();
+    load_app_config_files();
     check_connections_against_disabled_apps();
     validate_apps();
     run_monte_carlo_batch();
@@ -146,15 +146,24 @@ void SimManager::display_sorted_app_info() {
   std::cout << "\n";
 }
 
-// Loads every app's config file. Every app must have one
-void SimManager::load_app_connections() {
+// Reads each app's connections, then fills its prototype's config members. Every
+// run's app is a copy of its prototype, so each run starts with those values set
+void SimManager::load_app_config_files() {
     for (std::size_t i = 0; i < app_count; i++) {
-        const SimAppBase& app = *app_prototypes[i].prototype;
+        SimAppBase& app = *app_prototypes[i].prototype;
 
         ConnectionYamlParser parser(app.name(), app.config_file());
         AppConnections app_connections = parser.parse_input_mapping();
 
         add_app_connections(app_connections);
+
+        AppConfigReader config_reader(app.name(), app.config_file());
+        ConfigDeclarations config(config_reader);
+
+        app.configure_model(config); // User defined code
+
+        config_reader.check_unread_keys();
+        config_reader.throw_if_errors();
     }
 }
 

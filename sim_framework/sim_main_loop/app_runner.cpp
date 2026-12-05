@@ -25,8 +25,10 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
     throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its rate", app_rate_hz, app_dt_usec);
 }
 
-void AppRunner::initialize(SimControl& sim_ctrl) {
-    app->configure_model(app->config_file(), sim_ctrl); // User defined code
+// Inputs are copied in first, so the app starts from what the apps before it set up
+void AppRunner::initialize_app(SimControl& sim_ctrl) {
+    io_registry->copy_data(*io_plan);
+    app->initialize(sim_ctrl); // User defined code
 }
 
 // Function to check that the dependent rate is less than or equal to the driving rate 

@@ -9,14 +9,22 @@
 
 #include "../sim_main_loop/sim_control.hpp"
 #include "../messaging/io_declarations.hpp"
+#include "../config_parsing/config_declarations.hpp"
 
-// Derived apps override the four virtuals below. Everything the framework does
+// Derived apps override the five virtuals below. Everything the framework does
 // to run an app lives in AppRunner, which apps never see.
 //
-// Per run, in order: configure_model() builds the model from config and
-// dispersions, declare_io() binds ports to the model's members, the framework
-// resolves the wiring, then step() runs every frame the app's rate calls for,
-// and teardown() runs once at the end.
+// Once, before any run: configure_model() names the `app_config:` values the
+// app reads and the members they fill.
+//
+// Per run, in order: declare_io() binds ports to the model's members and the
+// framework resolves the wiring. Then every app's initialize() runs in priority
+// order with its inputs already copied in, so an app can start from what the
+// apps before it set up. step() runs every frame the app's rate calls for, and
+// teardown() runs once at the end.
+//
+// initialize() may assign new values to the model but must not reallocate it:
+// ports point at the model's members.
 //
 // Apps are cloned for every Monte Carlo run, so an app must keep all of its
 // state in members. Anything shared between runs would break run isolation.
@@ -30,8 +38,9 @@ public:
     virtual ~SimAppBase() = default;
 
     // Virtual functions user defines
-    virtual void configure_model(const std::string& path_to_config, SimControl& sim_ctrl) = 0;
+    virtual void configure_model(ConfigDeclarations& config) = 0;
     virtual void declare_io(IoDeclarations& io) = 0;
+    virtual void initialize(SimControl& sim_ctrl) = 0;
     virtual void step(SimControl& sim_ctrl) = 0;
     virtual void teardown(SimControl& sim_ctrl) = 0;
 

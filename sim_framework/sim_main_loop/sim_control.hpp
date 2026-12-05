@@ -86,8 +86,8 @@ public:
 
     template <typename T>
     void write_attribute(const std::string& group_path, const std::string& attribute_name, const T& value) {
-        // Creates the group on first use, since apps write attributes in `configure_model()` before the 
-        // recorder builds the file. After a group is created `add_group()` reopens the existing group
+        // Creates the group on first use, since the recorder gives no group to an app at
+        // tlm_level off. After a group is created `add_group()` reopens the existing group
         wrapped_logger.add_group(group_path);
         wrapped_logger.write_attribute(group_path, attribute_name, value);
     };

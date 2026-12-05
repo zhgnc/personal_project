@@ -36,6 +36,10 @@ public:
     bool extract_int(const YAML::Node& entry, std::size_t line, const char* key, int& value_out);
     bool extract_double(const YAML::Node& entry, std::size_t line, const char* key, double& value_out);
 
+    template<std::size_t N>
+    bool extract_double_list(const YAML::Node& entry, std::size_t line, const char* key,
+                             std::array<double, N>& values_out);
+
     // Records an error for every unknown key and every key that appears more
     // than once in one map entry
     template<std::size_t N>

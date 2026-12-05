@@ -15,7 +15,7 @@ public:
     explicit AppRunner(SimAppBase& app_to_run);
 
     void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
-    void initialize(SimControl& sim_ctrl);
+    void initialize_app(SimControl& sim_ctrl);
     void attach_io(IoRegistry& registry, const AppIoInfo& plan);
     void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);
 
