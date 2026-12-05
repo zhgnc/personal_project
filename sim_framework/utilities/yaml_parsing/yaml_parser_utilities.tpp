@@ -60,4 +60,41 @@ void YamlParserUtilities::check_map_keys(const YAML::Node& map_node, std::size_t
     }
 }
 
+template<std::size_t N>
+bool YamlParserUtilities::extract_double_list(const YAML::Node& entry, std::size_t line, const char* key,
+                                              std::array<double, N>& values_out) {
+    YAML::Node value = entry[key];
+
+    bool key_is_missing = value.IsDefined() == false;
+
+    if (key_is_missing == true) {
+        parse_report.record_error(line_label(line) + "Entry is missing required key '" + key +
+                                  "' (found: " + joined_map_keys(entry) + ")");
+        return false;
+    }
+
+    bool value_is_not_a_list_of_n = value.IsSequence() == false || value.size() != N;
+
+    if (value_is_not_a_list_of_n == true) {
+        parse_report.record_error(line_label(line) + "The value of '" + std::string(key) + "' must be a list of " +
+                                  std::to_string(N) + " numbers, e.g. [1.0, 0.0, ...]");
+        return false;
+    }
+
+    std::array<double, N> values;
+
+    for (std::size_t i = 0; i < N; i++) {
+        try {
+            values[i] = value[i].as<double>();
+        } catch (const YAML::Exception&) {
+            parse_report.record_error(line_label(line) + "Item " + std::to_string(i + 1) + " of '" + std::string(key) +
+                                      "' must be a number, got '" + value[i].as<std::string>() + "'");
+            return false;
+        }
+    }
+
+    values_out = values;
+    return true;
+}
+
 #endif

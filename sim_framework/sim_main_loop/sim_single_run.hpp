@@ -41,8 +41,6 @@ private:
     void log_run_meta_data();
     void update_accessible_sim_data();
 
-    uint64_t get_seed();
-
     // Config data
     std::array<std::unique_ptr<SimAppBase>, SimConfig::max_app_number> apps;
     std::array<AppRunner, SimConfig::max_app_number> app_runners;
@@ -58,7 +56,7 @@ private:
     bool print_file_attributes;
 
     std::string output_directory;
-    std::string base_file_name;
+    std::string base_logging_file_name;
 
     double start_time_sec;
     double stop_time_sec;
@@ -70,8 +68,8 @@ private:
     std::size_t run_number;
     std::size_t total_mc_runs;
 
-    uint64_t current_seed;
     uint64_t initial_seed;
+    uint64_t seeds_per_run;
 
     // Runtime data
     uint64_t current_sim_time_usec;

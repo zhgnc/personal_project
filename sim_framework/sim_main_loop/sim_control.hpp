@@ -2,7 +2,6 @@
 #define SIMULATION_CONTROL_HPP
 
 #include "../data_logging/logger.hpp"
-#include "sim_dispersions.hpp"
 
 #include <string>
 #include <functional>
@@ -61,15 +60,11 @@ public:
     SimControl(
         const AccessibleSimData& sim_data_ref,
         std::function<void(StopType, StopReason, const std::string&)> end_sim_func,
-        std::function<uint64_t()> next_seed_func,
-        Logger& logger_ref,
-        uint64_t init_seed
+        Logger& logger_ref
     )
     : sim_data(sim_data_ref),
       end_sim_callback(end_sim_func),
-      get_seed_callback(next_seed_func),
-      wrapped_logger(logger_ref),
-      dispersions(init_seed)
+      wrapped_logger(logger_ref)
     {}
 
     const AccessibleSimData& public_sim_data() const{
@@ -80,41 +75,20 @@ public:
         end_sim_callback(type, reason, message);
     };
 
-    uint64_t get_seed() {
-        return get_seed_callback();
-    };
-
     template <typename T>
     void write_attribute(const std::string& group_path, const std::string& attribute_name, const T& value) {
-        // Creates the group on first use, since apps write attributes in `configure_model()` before the 
-        // recorder builds the file. After a group is created `add_group()` reopens the existing group
+        // Creates the group on first use, since the recorder gives no group to an app at
+        // tlm_level off. After a group is created `add_group()` reopens the existing group
         wrapped_logger.add_group(group_path);
         wrapped_logger.write_attribute(group_path, attribute_name, value);
     };
-
-    double sample_normal(double mean, double std) {
-        return dispersions.sample_normal(mean, std);
-    }
-
-    double sample_uniform(double lower_bound, double upper_bound) {
-        return dispersions.sample_uniform(lower_bound, upper_bound);
-    };
-
-    double sample_uniform_percent(double mean, double percent) {
-        return dispersions.sample_uniform_percent(mean, percent);
-    };
-
 
 protected:
     friend class SimDataLogger; // Needs `_to_string` functions for logging
 
     const AccessibleSimData& sim_data;
     std::function<void(StopType, StopReason, const std::string&)> end_sim_callback;
-    std::function<uint64_t()> get_seed_callback;
     Logger& wrapped_logger;
-
-private:
-    SimDispersions dispersions;
 };
 
 #endif

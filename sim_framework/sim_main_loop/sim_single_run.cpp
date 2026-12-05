@@ -3,30 +3,30 @@
 #include <format>
 
 SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
-    print_hdf5_file_tree  = config_data.print_hdf5_file_tree;
-    print_file_attributes = config_data.print_file_attributes;
-    output_directory      = config_data.output_directory;
-    base_file_name        = config_data.base_file_name;
-    start_time_sec        = config_data.start_time_sec;
-    stop_time_sec         = config_data.stop_time_sec;
-    sim_rate_hz           = config_data.sim_rate_hz;
-    run_number            = config_data.run_number;
-    total_mc_runs         = config_data.total_mc_runs;
-    initial_seed          = config_data.initial_random_seed;
-    app_count             = config_data.app_count;
-    io_connection_count   = config_data.io_connection_count;
+    print_hdf5_file_tree   = config_data.print_hdf5_file_tree;
+    print_file_attributes  = config_data.print_file_attributes;
+    output_directory       = config_data.output_directory;
+    base_logging_file_name = config_data.base_logging_file_name;
+    start_time_sec         = config_data.start_time_sec;
+    stop_time_sec          = config_data.stop_time_sec;
+    sim_rate_hz            = config_data.sim_rate_hz;
+    run_number             = config_data.run_number;
+    total_mc_runs          = config_data.total_mc_runs;
+    initial_seed           = config_data.initial_random_seed;
+    seeds_per_run          = config_data.seeds_per_run;
+    app_count              = config_data.app_count;
+    io_connection_count    = config_data.io_connection_count;
 
-    stop_time_usec        = static_cast<uint64_t>(stop_time_sec * sec2usec);
-    sim_dt_sec            = 1.0 / sim_rate_hz;
-    sim_dt_usec           = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
-    current_sim_time_sec  = start_time_sec;
-    current_sim_time_usec = static_cast<uint64_t>(start_time_sec * sec2usec);
-    sim_step_count        = 0;
-    current_seed          = 0;
-    stop_type             = StopType::NoStop;
-    stop_reason           = StopReason::ReachedConfiguredStopTime;
-    stop_message          = "None Provided";
-    actual_stop_time_sec  = stop_time_sec; 
+    stop_time_usec         = static_cast<uint64_t>(stop_time_sec * sec2usec);
+    sim_dt_sec             = 1.0 / sim_rate_hz;
+    sim_dt_usec            = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
+    current_sim_time_sec   = start_time_sec;
+    current_sim_time_usec  = static_cast<uint64_t>(start_time_sec * sec2usec);
+    sim_step_count         = 0;
+    stop_type              = StopType::NoStop;
+    stop_reason            = StopReason::ReachedConfiguredStopTime;
+    stop_message           = "None Provided";
+    actual_stop_time_sec   = stop_time_sec;
     
     for (std::size_t i = 0; i < app_count; i++) {
         apps[i]         = std::move(config_data.apps[i]);
@@ -74,7 +74,7 @@ void SimSingleRun::setup() {
 
     }
 
-    std::string file_name = std::format("{}_RUN_{:05}.hdf5", base_file_name, run_number);
+    std::string file_name = std::format("{}_RUN_{:05}.hdf5", base_logging_file_name, run_number);
     std::string full_path = output_directory + "/" + file_name;
 
     logger = std::make_unique<Logger>(full_path);
@@ -90,13 +90,19 @@ void SimSingleRun::setup() {
     update_accessible_sim_data();
     SimControl sim_ctrl = make_ctrl();
 
+    uint64_t run_seed_start = initial_seed + run_number * seeds_per_run;
+
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].initialize(sim_ctrl);
+        app_runners[i].configure_app(run_seed_start);
     }
 
     setup_io();
 
     Recorder::configure(*logger, *io_registry, tlm_settings);
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        app_runners[i].initialize_app(sim_ctrl);
+    }
 
     computer_start_time = std::chrono::high_resolution_clock::now();
 }
@@ -116,7 +122,8 @@ void SimSingleRun::setup_io() {
     for (std::size_t i = 0; i < io_connection_count; i++) {
         const IoConfigSpec& spec = io_connections[i];
 
-        io_registry->connect(spec.destination_app, spec.input, spec.from_app, spec.from_port, spec.config_file_name);
+        io_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name,
+                             spec.config_file_name);
     }
 
     io_registry->resolve_and_validate();
@@ -182,20 +189,11 @@ void SimSingleRun::teardown() {
 SimControl SimSingleRun::make_ctrl() {
     return SimControl(accessible_sim_data,
                       [this](StopType t, StopReason r, const std::string& m) { end_sim(t, r, m); },
-                      [this]() { return get_seed(); },
-                      *logger,
-                      run_number);
+                      *logger);
 }
 
 void SimSingleRun::update_accessible_sim_data() {
     accessible_sim_data = SimControl::AccessibleSimData{current_sim_time_sec, sim_dt_sec, sim_rate_hz, sim_step_count};
-}
-
-uint64_t SimSingleRun::get_seed() {
-    uint64_t seed_output = run_number + current_seed;
-    current_seed = current_seed + 1;
-
-    return seed_output; // Returns value of `current_seed` and then increments by 1
 }
 
 void SimSingleRun::end_sim(const StopType& type, const StopReason& reason, const std::string& message) {

@@ -31,7 +31,7 @@ private:
     void build_apps_from_manifest(const YAML::Node& config, const AppClassList& available_apps);
     void add_manifest_apps(const AppManifest& app_manifest, const AppClassList& available_apps, const std::string& manifest_path);
     void sort_apps_by_priority();
-    void load_app_connections();
+    void load_app_config_files();
     void add_app_connections(const AppConnections& app_connections);
     void check_connections_against_disabled_apps() const;
     void validate_apps();
@@ -63,8 +63,9 @@ private:
     std::size_t num_mc_runs;
     std::size_t current_run_number;
     uint64_t init_seed;
+    uint64_t seeds_per_run;
 
-    std::string base_file_name;
+    std::string base_logging_file_name;
     std::string output_directory;
 
     bool print_hdf5_file_tree;
