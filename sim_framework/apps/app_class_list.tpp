@@ -15,8 +15,10 @@ SimAppPrototype build_app_prototype(const AppManifestEntry& entry) {
 
     SimAppPrototype app_prototype(std::move(generic_sim_app));
 
-    app_prototype.tlm.level   = entry.tlm_level;
-    app_prototype.tlm.rate_hz = entry.tlm_rate_hz;
+    app_prototype.tlm.level             = entry.tlm_level;
+    app_prototype.tlm.rate_hz           = entry.tlm_rate_hz;
+    app_prototype.tlm.class_name        = entry.class_name;
+    app_prototype.tlm.execution_rate_hz = entry.execution_rate_hz;
 
     return app_prototype;
 }

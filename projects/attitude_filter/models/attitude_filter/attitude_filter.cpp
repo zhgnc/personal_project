@@ -3,8 +3,11 @@
 AttitudeFilter::AttitudeFilter(const AttitudeFilterConfig& config_data) {
     config = config_data;
 
-    q_gyro_to_body = (config.q_body_to_gyro.normalize()).inv();
-    q_st_to_body   = (config.q_body_to_star_tracker.normalize()).inv();
+    config.q_body_to_gyro         = config.q_body_to_gyro.normalize();
+    config.q_body_to_star_tracker = config.q_body_to_star_tracker.normalize();
+
+    q_gyro_to_body = config.q_body_to_gyro.inv();
+    q_st_to_body   = config.q_body_to_star_tracker.inv();
 
 
     Q.set_diag({config.attitude_pn,      config.attitude_pn,      config.attitude_pn, 

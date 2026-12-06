@@ -34,7 +34,7 @@ std::string IoReport::build(const std::array<PortRecord, SimConfig::max_port_num
                 continue;
             }
 
-            out << "    <- " << record.port_name << "  [" << record.type_name << "]";
+            out << "    <--- " << record.port_name << "  [" << record.type_name << "]";
 
             if (record.is_connected() == true) {
                 out << "  from " << source_name_of(ports, record);
@@ -59,7 +59,7 @@ std::string IoReport::build(const std::array<PortRecord, SimConfig::max_port_num
                 continue;
             }
 
-            out << "    -> " << record.port_name << "  [" << record.type_name << "]  "
+            out << "    ---> " << record.port_name << "  [" << record.type_name << "]  "
                 << port_kind_to_string(record.kind) << "\n";
         }
     }
