@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <typeindex>
 #include <typeinfo>
@@ -24,6 +25,10 @@ struct PortRecord;
 // Adds one output port's HDF5 dataset. Built for the port's exact type when the
 // port is declared, so the recorder never has to know the type
 using AddDatasetFunction = void (*)(Logger& logger, const PortRecord& record, const std::string& group_path, double rate_hz);
+
+// Copies an input multiplied by its input_mapping `scaling_factor:`. Built for the port's exact
+// type when it is declared, and nullptr for a type that cannot be scaled
+using ScalingFunction = void (*)(const void* source, void* destination, double scaling_factor);
 
 
 enum class PortKind : uint8_t {
@@ -85,6 +90,8 @@ struct PortRecord {
     bool is_optional                   = false; 
     std::size_t source_numerical_index = std::numeric_limits<std::size_t>::max(); // Index of the output port feeding this input. Max value when not connected
     bool connection_attempted          = false;
+    std::optional<double> input_scaling_factor;  // The input_mapping entry's `scaling_factor:`, when it has one
+    ScalingFunction scaling_function   = nullptr;
 
     // Output ports
     uint64_t last_write_usec = std::numeric_limits<uint64_t>::max();
@@ -95,9 +102,11 @@ struct PortRecord {
 };
 
 struct CopyBinding {
-    const void* source_ptr      = nullptr;
-    void*       destination_ptr = nullptr;
-    std::size_t size_bytes      = 0;
+    const void*     source_ptr       = nullptr;
+    void*           destination_ptr  = nullptr;
+    std::size_t     size_bytes       = 0;
+    ScalingFunction scaling_function = nullptr; // Set when the input_mapping entry has a scaling_factor
+    double          scaling_factor   = 1.0;
 };
 
 struct AppIoInfo {
@@ -114,6 +123,7 @@ struct IoConfigSpec {
     std::string from_app_name;
     std::string from_port_name;
     std::string config_file_name;
+    std::optional<double> scaling_factor;
 };
 
 struct AppTlmSettings {
@@ -127,6 +137,7 @@ struct ConnectionRequest {
     std::string source_app;
     std::string source_port;
     std::string config_file_name; 
+    std::optional<double> scaling_factor;
 };
 
 #endif

@@ -119,7 +119,7 @@ void SimSingleRun::setup_io() {
     for (std::size_t i = 0; i < io_connection_count; i++) {
         const IoConfigSpec& spec = io_connections[i];
 
-        io_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name);
+        io_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name, spec.scaling_factor);
     }
 
     io_registry->resolve_and_validate();

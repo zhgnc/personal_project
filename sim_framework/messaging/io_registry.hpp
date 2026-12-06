@@ -29,6 +29,7 @@
 #include "../utilities/name_rules.hpp"
 #include "port_data.hpp"
 #include "port_type_name.hpp"
+#include "input_scaling.hpp"
 #include "port_matching.hpp"
 #include "error_report.hpp"
 #include "io_report.hpp"
@@ -77,7 +78,8 @@ public:
                  const std::string& input,
                  const std::string& from_app,
                  const std::string& from_port,
-                 const std::string& config_file_name);
+                 const std::string& config_file_name,
+                 const std::optional<double>& scaling_factor);
 
     void resolve_and_validate();
     const AppIoInfo& plan_for(const std::string& app_name) const;
@@ -103,6 +105,9 @@ public:
 private:
     template<typename T>
     void add_record(const std::string& port_name, T& member, PortKind kind, bool optional_flag, AddDatasetFunction add_dataset);
+
+    template<typename T>
+    static void copy_scaled(const void* source, void* destination, double scaling_factor);
 
     // Name checks. App names throw: a duplicate makes every port on the second
     // instance look like a redeclaration, so collecting would bury the one real
@@ -134,6 +139,7 @@ private:
     bool check_apps_are_different(const ConnectionRequest& request);
     bool check_types_match(const ConnectionRequest& request, std::size_t source_index,
                            std::size_t destination_index);
+    bool check_scaling_fits(const ConnectionRequest& request, std::size_t destination_index);
     void add_copy_binding(const ConnectionRequest& request, std::size_t source_index,
                           std::size_t destination_index);
 

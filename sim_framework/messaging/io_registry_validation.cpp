@@ -5,7 +5,8 @@ void IoRegistry::connect(const std::string& destination_app,
                          const std::string& input,
                          const std::string& from_app,
                          const std::string& from_port,
-                         const std::string& config_file_name) {
+                         const std::string& config_file_name,
+                         const std::optional<double>& scaling_factor) {
     ConnectionRequest request;
 
     request.destination_app  = destination_app;
@@ -13,6 +14,7 @@ void IoRegistry::connect(const std::string& destination_app,
     request.source_app       = from_app;
     request.source_port      = from_port;
     request.config_file_name = config_file_name;
+    request.scaling_factor   = scaling_factor;
 
     throw_if_connection_storage_full(request);
 
@@ -61,6 +63,10 @@ void IoRegistry::resolve_connection(const ConnectionRequest& request) {
     }
 
     if (check_types_match(request, source_index, destination_index) == false) {
+        return;
+    }
+
+    if (check_scaling_fits(request, destination_index) == false) {
         return;
     }
 
@@ -178,6 +184,22 @@ bool IoRegistry::check_types_match(const ConnectionRequest& request, std::size_t
     return true;
 }
 
+// A scaling_factor multiplies every element, so the input has to hold numbers
+bool IoRegistry::check_scaling_fits(const ConnectionRequest& request, std::size_t destination_index) {
+    const PortRecord& destination = port_records[destination_index];
+
+    bool scaling_cannot_apply = request.scaling_factor.has_value() == true && destination.scaling_function == nullptr;
+
+    if (scaling_cannot_apply == true) {
+        record_connection_error(request, request.destination_app + "." + request.destination_port + " (" +
+                                         destination.type_name + ") cannot take a scaling_factor; only numbers and "
+                                         "vectors, matrices, or rot_vecs of numbers can be scaled");
+        return false;
+    }
+
+    return true;
+}
+
 // Marks the input connected and appends the copy its app will execute each time it steps
 void IoRegistry::add_copy_binding(const ConnectionRequest& request, std::size_t source_index, std::size_t destination_index) {
     AppIoInfo& plan = app_plans[port_records[destination_index].owner_app_numerical_index];
@@ -188,8 +210,16 @@ void IoRegistry::add_copy_binding(const ConnectionRequest& request, std::size_t 
     PortRecord& destination  = port_records[destination_index];
 
     destination.source_numerical_index = source_index;
+    destination.input_scaling_factor   = request.scaling_factor;
 
-    plan.input_copies[plan.input_copy_count] = CopyBinding{source.data_ptr, destination.data_ptr, destination.size_bytes};
+    CopyBinding binding{source.data_ptr, destination.data_ptr, destination.size_bytes};
+
+    if (request.scaling_factor.has_value() == true) {
+        binding.scaling_function = destination.scaling_function;
+        binding.scaling_factor   = request.scaling_factor.value();
+    }
+
+    plan.input_copies[plan.input_copy_count] = binding;
     plan.input_copy_count++;
 }
 
