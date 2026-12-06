@@ -2,13 +2,12 @@
 ##### UNIT TESTS #####
 ######################
 
-add_compile_definitions(_POSIX_C_SOURCE=200809L)
-
-# Links all the cpp files in the tests/ and sim_framework/ directories other than 
-# sim_framework/main.cpp which will conflict with main() in test_main.cpp 
+# Links all the cpp files in the tests/, sim_framework/, and projects/ directories. The root
+# main.cpp is left out because test_main.cpp has the main() for the tests
 file(GLOB_RECURSE TEST_SOURCES CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"          
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${PROJECT_SOURCE_DIR}/sim_framework/**/*.cpp"
+    "${PROJECT_SOURCE_DIR}/projects/**/*.cpp"
 )
 
 add_executable(unit_tests ${TEST_SOURCES})
