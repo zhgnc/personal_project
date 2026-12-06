@@ -25,13 +25,13 @@ if 'dcm_1_to_2' is converted to a quaternion, 'q_1_to_2', then 'q_1_to_2 * vec =
 
 Here are the conversions currently implemented.
 
-| Function Name                 | Parameters                        | Return Type  | Description                                            | Example Usage                                          |
-|:------------------------------|:----------------------------------|:------------ |:-------------------------------------------------------|:-------------------------------------------------------|
-| `to_quat()`                   | `const rot_vec<type>& rotation_vec`  | `quat`       | Converts a rotation vector to a quaternion             | `q = to_quat(rotation_vector);`                        |
-| `to_quat()`                   | `const matrix<type,3,3>& mat'        | `quat`       | Converts a rotation matrix to a quaternion             | `q = to_quat(rotation_matrix);`                        |
-| `to_rotation_matrix()`        | `const rot_vec<type>& rotation_vec`  | `matrix`     | Converts a rotation vector to an rotation matrix       | `rot_mat = to_rotation_matrix(rotation_vec);`          |
-| `to_rotation_matrix()`        | `const quat<type>& quaternion`       | `matrix`     | Converts a quaternion to an rotation matrix            | `rot_mat = to_rotation_matrix(q);`                     |
-| `to_transformation_matrix()`  | `const rot_vec<type>& rotation_vec`  | `matrix`     | Converts a rotation vector to a transformation matrix  | `trans_mat = to_transformation_matrix(rotation_vec);`  |
-| `to_transformation_matrix()`  | `const quat<type>& quaternion`       | `matrix`     | Converts a quaternion to a transformation matrix       | `trans_mat = to_transformation_matrix(q);`             |
-| `to_rot_vec()`                | `const quat<type>& quaternion`       | `rot_vec`    | Converts a quaternion to a rotation vector             | `rotation_vec = to_rot_vec(quaternion);`               |
-| `to_rot_vec()`                | `const matrix<type,3,3>& mat'        | `rot_vec`    | Converts a rotation matrix to a rotation vector        | `rotation_vec = to_rot_vec(matrix);`                   |
+| Function Name                 | Parameters                          | Return Type  | Description                                            | Example Usage                                          |
+|:------------------------------|:------------------------------------|:-------------|:-------------------------------------------------------|:-------------------------------------------------------|
+| `to_quat()`                   | `const rot_vec<type>& rotation_vec` | `quat`       | Converts a rotation vector to a quaternion             | `q = to_quat(rotation_vector);`                        |
+| `to_quat()`                   | `const matrix<type,3,3>& mat`       | `quat`       | Converts a rotation matrix to a quaternion             | `q = to_quat(rotation_matrix);`                        |
+| `to_rotation_matrix()`        | `const rot_vec<type>& rotation_vec` | `matrix`     | Converts a rotation vector to an rotation matrix       | `rot_mat = to_rotation_matrix(rotation_vec);`          |
+| `to_rotation_matrix()`        | `const quat<type>& quaternion`      | `matrix`     | Converts a quaternion to an rotation matrix            | `rot_mat = to_rotation_matrix(q);`                     |
+| `to_transformation_matrix()`  | `const rot_vec<type>& rotation_vec` | `matrix`     | Converts a rotation vector to a transformation matrix  | `trans_mat = to_transformation_matrix(rotation_vec);`  |
+| `to_transformation_matrix()`  | `const quat<type>& quaternion`      | `matrix`     | Converts a quaternion to a transformation matrix       | `trans_mat = to_transformation_matrix(q);`             |
+| `to_rot_vec()`                | `const quat<type>& quaternion`      | `rot_vec`    | Converts a quaternion to a rotation vector             | `rotation_vec = to_rot_vec(quaternion);`               |
+| `to_rot_vec()`                | `const matrix<type,3,3>& mat`       | `rot_vec`    | Converts a rotation matrix to a rotation vector        | `rotation_vec = to_rot_vec(matrix);`                   |
