@@ -15,8 +15,8 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     print_io_report        = get_yaml_value<bool>(config, "print_io_report");
     sim_stats_report_level = static_cast<uint8_t>(get_yaml_value<int>(config, "sim_stats_report_level"));
 
-    base_file_name       = get_yaml_value<std::string>(config, "base_file_name");
-    output_directory     = get_yaml_value<std::string>(config, "logging_file_save_directory");
+    base_logging_file_name = get_yaml_value<std::string>(config, "base_logging_file_name");
+    output_directory       = get_yaml_value<std::string>(config, "logging_file_save_directory");
 
     app_count                = 0;
     disabled_app_count       = 0;
@@ -49,7 +49,7 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
 
 void SimManager::run() {
     sort_apps_by_priority();
-    load_app_connections();
+    load_app_config_files();
     check_connections_against_disabled_apps();
     validate_apps();
     run_monte_carlo_batch();
@@ -146,15 +146,17 @@ void SimManager::display_sorted_app_info() {
   std::cout << "\n";
 }
 
-// Loads every app's config file. Every app must have one
-void SimManager::load_app_connections() {
+// Reads each app's connections and checks its config once, before the threads start
+void SimManager::load_app_config_files() {
     for (std::size_t i = 0; i < app_count; i++) {
-        const SimAppBase& app = *app_prototypes[i].prototype;
+        SimAppBase& app = *app_prototypes[i].prototype;
 
         ConnectionYamlParser parser(app.name(), app.config_file());
         AppConnections app_connections = parser.parse_input_mapping();
 
         add_app_connections(app_connections);
+
+        AppRunner(app).check_config();
     }
 }
 
@@ -180,11 +182,11 @@ void SimManager::check_connections_against_disabled_apps() const {
         const IoConfigSpec& spec = io_connection_specs[i];
 
         for (std::size_t k = 0; k < disabled_app_count; k++) {
-            bool source_app_is_disabled = spec.from_app == disabled_app_names[k];
+            bool source_app_is_disabled = spec.from_app_name == disabled_app_names[k];
 
             if (source_app_is_disabled == true) {
                 disabled_app_report.record_error(spec.config_file_name + ": " + spec.destination_app + "." +
-                                                 spec.input + ": Source app '" + spec.from_app +
+                                                 spec.input_port_name + ": Source app '" + spec.from_app_name +
                                                  "' is disabled in the app manifest (enabled: false)");
             }
         }
@@ -213,7 +215,7 @@ void SimManager::validate_apps() {
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];
 
-        validation_registry->connect(spec.destination_app, spec.input, spec.from_app, spec.from_port, spec.config_file_name);
+        validation_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name);
     }
 
     validation_registry->resolve_and_validate();
@@ -345,16 +347,16 @@ void SimManager::display_run_summary() {
 SimSingleRunConfig SimManager::build_single_run_config(std::size_t run_number) {
     SimSingleRunConfig run_config;
     
-    run_config.start_time_sec        = start_time_sec;
-    run_config.stop_time_sec         = stop_time_sec;
-    run_config.sim_rate_hz           = sim_rate_hz;
-    run_config.base_file_name        = base_file_name;
-    run_config.output_directory      = output_directory;
-    run_config.run_number            = run_number;
-    run_config.print_hdf5_file_tree  = print_hdf5_file_tree;
-    run_config.print_file_attributes = print_file_attributes;
-    run_config.total_mc_runs         = num_mc_runs;
-    run_config.initial_random_seed   = init_seed;
+    run_config.start_time_sec         = start_time_sec;
+    run_config.stop_time_sec          = stop_time_sec;
+    run_config.sim_rate_hz            = sim_rate_hz;
+    run_config.base_logging_file_name = base_logging_file_name;
+    run_config.output_directory       = output_directory;
+    run_config.run_number             = run_number;
+    run_config.print_hdf5_file_tree   = print_hdf5_file_tree;
+    run_config.print_file_attributes  = print_file_attributes;
+    run_config.total_mc_runs          = num_mc_runs;
+    run_config.initial_random_seed    = init_seed;
 
     run_config.app_count = app_count;
 

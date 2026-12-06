@@ -5,7 +5,7 @@
 // both required so nothing is ever left to a default:
 //
 //   input_mapping:      # one line per subscribed input, [] for none
-//     - { input: delta_angles, from_app: gyro_app, from_port: measured_delta_angles }
+//     - { input_port_name: delta_angles, from_app_name: gyro_app, from_port_name: measured_delta_angles }
 //
 //   app_config:         # model parameters for configure_model(), {} for none
 //     angle_random_walk_1_sigma: 3.14e-7
@@ -44,7 +44,7 @@ private:
     YamlParserUtilities yaml_utilities;
 
     const std::array<std::string, 2> section_keys = {"input_mapping", "app_config"};
-    const std::array<std::string, 3> entry_keys   = {"input", "from_app", "from_port"};
+    const std::array<std::string, 3> entry_keys   = {"input_port_name", "from_app_name", "from_port_name"};
 };
 
 #endif

@@ -1,7 +1,7 @@
 #ifndef APP_RUNNER_HPP
 #define APP_RUNNER_HPP
 
-// Runs one app for SimSingleRun: checks its rates, wires its IO, and steps it on
+// Runs one app for SimSingleRun: checks its rates and config, configures it, wires its IO, and steps it on
 // schedule. Function does not live in SimAppBase so users cannot call any of it.
 
 #include <cstdint>
@@ -15,7 +15,9 @@ public:
     explicit AppRunner(SimAppBase& app_to_run);
 
     void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
-    void initialize(SimControl& sim_ctrl);
+    void check_config();
+    void configure_app(uint64_t initial_seed, uint64_t run_number);
+    void initialize_app(SimControl& sim_ctrl);
     void attach_io(IoRegistry& registry, const AppIoInfo& plan);
     void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);
 

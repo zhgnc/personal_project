@@ -68,7 +68,7 @@ struct SimSingleRunConfig {
     bool print_file_attributes;
 
     std::string output_directory;
-    std::string base_file_name;
+    std::string base_logging_file_name;
 
     double start_time_sec;
     double stop_time_sec;

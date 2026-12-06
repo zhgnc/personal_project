@@ -101,7 +101,7 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
     bool name_valid      = yaml_utilities.extract_name(entry, line, "name", app_out.instance_name);
     bool class_valid     = yaml_utilities.extract_name(entry, line, "class", app_out.class_name);
     bool enabled_valid   = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
-    bool priority_valid  = yaml_utilities.extract_int(entry, line, "priority", app_out.priority);
+    bool priority_valid  = extract_priority(entry, line, app_out.priority);
     bool rate_valid      = extract_rate(entry, line, "rate_hz", app_out.rate_hz);
     bool tlm_level_valid = extract_tlm_level(entry, line, app_out.tlm_level);
     bool tlm_rate_valid  = extract_rate(entry, line, "tlm_rate_hz", app_out.tlm_rate_hz);
@@ -117,6 +117,22 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
                        config_valid    == true;
 
     return valid_entry;
+}
+
+bool AppManifestParser::extract_priority(const YAML::Node& entry, std::size_t line, int& priority_out) {
+    if (yaml_utilities.extract_int(entry, line, "priority", priority_out) == false) {
+        return false;
+    }
+
+    bool priority_is_below_one = priority_out < 1;
+
+    if (priority_is_below_one == true) {
+        yaml_utilities.record_error(yaml_utilities.line_label(line) + "`priority` must be at least 1, got " +
+                                    std::to_string(priority_out));
+        return false;
+    }
+
+    return true;
 }
 
 bool AppManifestParser::extract_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out) {

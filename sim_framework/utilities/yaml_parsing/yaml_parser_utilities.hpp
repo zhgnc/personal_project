@@ -36,6 +36,10 @@ public:
     bool extract_int(const YAML::Node& entry, std::size_t line, const char* key, int& value_out);
     bool extract_double(const YAML::Node& entry, std::size_t line, const char* key, double& value_out);
 
+    template<std::size_t N>
+    bool extract_double_list(const YAML::Node& entry, std::size_t line, const char* key,
+                             std::array<double, N>& values_out);
+
     // Records an error for every unknown key and every key that appears more
     // than once in one map entry
     template<std::size_t N>
@@ -45,11 +49,11 @@ public:
     const std::string& path() const { return file_path; }
 
     static std::size_t line_of(const YAML::Node& node);
+    static std::string joined_map_keys(const YAML::Node& map_node);
     static std::string line_label(std::size_t line);
 
 private:
     bool extract_single_value(const YAML::Node& entry, std::size_t line, const char* key, YAML::Node& node_out);
-    static std::string joined_map_keys(const YAML::Node& map_node);
 
     std::string config_step;
     std::string file_owner;

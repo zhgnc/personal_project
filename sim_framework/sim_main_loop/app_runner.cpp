@@ -25,8 +25,44 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
     throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its rate", app_rate_hz, app_dt_usec);
 }
 
-void AppRunner::initialize(SimControl& sim_ctrl) {
-    app->configure_model(app->config_file(), sim_ctrl); // User defined code
+// Runs configure_model() on the prototype before the threads start, so every config
+// problem is reported up front
+void AppRunner::check_config() {
+    AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
+    ConfigDeclarations declare(config_reader, 0, 0, app->priority());
+
+    // A bad value is recorded rather than thrown so the whole file is reported at once,
+    // which means the app's code keeps running with a member that was never filled. If
+    // the app's own checks then throw (e.g. a missing period left at 0 fails "period
+    // must be positive"), the catch reports the recorded config errors instead, since
+    // they are the real cause. With no config errors, the app's exception is rethrown
+    try {
+        app->configure_model(declare); // User defined code
+    } catch (...) {
+        config_reader.throw_if_errors();
+        throw;
+    }
+
+    config_reader.check_unread_keys();
+    config_reader.throw_if_errors();
+}
+
+// The config was checked before the threads started, so this run's read cannot fail.
+// Seed index 0 seeds the app's dispersions, drawn in the order it reads them
+void AppRunner::configure_app(uint64_t initial_seed, uint64_t run_number) {
+    uint64_t dispersion_seed = RandomStream::app_seed(initial_seed, run_number, app->priority(), 0);
+
+    RandomStream dispersion_stream(dispersion_seed);
+    AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream);
+    ConfigDeclarations declare(config_reader, initial_seed, run_number, app->priority());
+
+    app->configure_model(declare); // User defined code
+}
+
+// Inputs are copied in first, so the app starts from what the apps before it set up
+void AppRunner::initialize_app(SimControl& sim_ctrl) {
+    io_registry->copy_data(*io_plan);
+    app->initialize(sim_ctrl); // User defined code
 }
 
 // Function to check that the dependent rate is less than or equal to the driving rate 

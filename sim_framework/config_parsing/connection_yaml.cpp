@@ -36,7 +36,7 @@ AppConnections ConnectionYamlParser::parse_input_mapping() {
 }
 
 bool ConnectionYamlParser::check_input_mapping_is_a_list(const YAML::Node& input_mapping) {
-    std::string entry_form = "         - { input: <my_input>, from_app: <publisher_app>, from_port: <publisher_port> }";
+    std::string entry_form = "         - { input_port_name: <my_input>, from_app_name: <publisher_app>, from_port_name: <publisher_port> }";
 
     if (input_mapping.IsDefined() == false) {
         yaml_utilities.record_error("Missing required `input_mapping:` section. Use `input_mapping: []` for an app "
@@ -98,7 +98,7 @@ bool ConnectionYamlParser::parse_entry(const YAML::Node& entry, std::size_t entr
     if (entry_is_not_a_map == true) {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + "Entry " + std::to_string(entry_number) +
                                     " is not a set of named fields; write it as\n"
-                                    "         - { input: <my_input>, from_app: <publisher_app>, from_port: <publisher_port> }");
+                                    "         - { input_port_name: <my_input>, from_app_name: <publisher_app>, from_port_name: <publisher_port> }");
         return false;
     }
 
@@ -107,9 +107,9 @@ bool ConnectionYamlParser::parse_entry(const YAML::Node& entry, std::size_t entr
     spec_out.destination_app  = yaml_utilities.owner();
     spec_out.config_file_name = yaml_utilities.path() + ":" + std::to_string(line);
 
-    bool input_ok     = yaml_utilities.extract_name(entry, line, "input", spec_out.input);
-    bool from_app_ok  = yaml_utilities.extract_name(entry, line, "from_app", spec_out.from_app);
-    bool from_port_ok = yaml_utilities.extract_name(entry, line, "from_port", spec_out.from_port);
+    bool input_ok     = yaml_utilities.extract_name(entry, line, "input_port_name", spec_out.input_port_name);
+    bool from_app_ok  = yaml_utilities.extract_name(entry, line, "from_app_name", spec_out.from_app_name);
+    bool from_port_ok = yaml_utilities.extract_name(entry, line, "from_port_name", spec_out.from_port_name);
 
     bool valid_entry = input_ok == true && from_app_ok == true && from_port_ok == true;
 
