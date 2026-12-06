@@ -26,6 +26,6 @@ app_config:
   gyro_misalignment_covariance: 5e-6
   gyro_scale_factor_covariance: 3e-9
 
-  star_tracker_x_noise_1_sigma_rad: 8.726646259971648e-06   # 0.0005 deg = 1.8 arcsec
-  star_tracker_y_noise_1_sigma_rad: 8.726646259971648e-06   # 0.0005 deg = 1.8 arcsec
-  star_tracker_z_noise_1_sigma_rad: 1.7453292519943296e-05  # 0.001 deg = 3.6 arcsec
+  star_tracker_x_noise_1_sigma_rad: 8.73e-6  # 1.8 arcsec
+  star_tracker_y_noise_1_sigma_rad: 8.73e-6  # 1.8 arcsec
+  star_tracker_z_noise_1_sigma_rad: 1.75e-5  # 3.6 arcsec
