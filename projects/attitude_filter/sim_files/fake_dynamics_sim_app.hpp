@@ -10,8 +10,8 @@ class FakeDynamicsSimApp : public SimAppBase {
 public:
     using SimAppBase::SimAppBase;
 
-    void configure_model(ConfigDeclarations& declare) override {
-        declare.config("initial_quaternion", q_attitude);
+    void configure_model(ConfigDeclarations& config) override {
+        config.map("initial_quaternion", q_attitude);
 
         q_attitude       = q_attitude.normalize();
         rot_vec_attitude = to_rot_vec(q_attitude);
@@ -23,17 +23,17 @@ public:
         double z_axis_amplitude_dps = 0.0;
         double z_axis_shift_deg     = 0.0;
 
-        declare.config("x_axis_period_s",      x_axis_period_s);
-        declare.config("x_axis_amplitude_dps", x_axis_amplitude_dps);
-        declare.config("x_axis_shift_deg",     x_axis_shift_deg);
+        config.map("x_axis_period_s",      x_axis_period_s);
+        config.map("x_axis_amplitude_dps", x_axis_amplitude_dps);
+        config.map("x_axis_shift_deg",     x_axis_shift_deg);
 
-        declare.config("y_axis_period_s",      y_axis_period_s);
-        declare.config("y_axis_amplitude_dps", y_axis_amplitude_dps);
-        declare.config("y_axis_shift_deg",     y_axis_shift_deg);
+        config.map("y_axis_period_s",      y_axis_period_s);
+        config.map("y_axis_amplitude_dps", y_axis_amplitude_dps);
+        config.map("y_axis_shift_deg",     y_axis_shift_deg);
 
-        declare.config("z_axis_period_s",      z_axis_period_s);
-        declare.config("z_axis_amplitude_dps", z_axis_amplitude_dps);
-        declare.config("z_axis_shift_deg",     z_axis_shift_deg);
+        config.map("z_axis_period_s",      z_axis_period_s);
+        config.map("z_axis_amplitude_dps", z_axis_amplitude_dps);
+        config.map("z_axis_shift_deg",     z_axis_shift_deg);
 
         x_axis_amplitude_rps = x_axis_amplitude_dps * deg2rad;
         x_axis_shift_rad     = x_axis_shift_deg     * deg2rad;

@@ -11,28 +11,28 @@ class AttitudeFilterSimApp : public SimAppBase {
 public:
     using SimAppBase::SimAppBase;
 
-    void configure_model(ConfigDeclarations& declare) override {
+    void configure_model(ConfigDeclarations& config) override {
         AttitudeFilterConfig model_config;
 
-        declare.config("q_body_to_star_tracker",          model_config.q_body_to_star_tracker);
-        declare.config("q_body_to_gyro",                  model_config.q_body_to_gyro);
-        declare.config("attitude_process_noise",          model_config.attitude_pn);
-        declare.config("gyro_bias_process_noise",         model_config.gyro_bias_pn);
-        declare.config("gyro_misalignment_process_noise", model_config.gyro_misalign_pn);
-        declare.config("gyro_scale_factor_process_noise", model_config.gyro_sf_pn);
+        config.map("q_body_to_star_tracker",          model_config.q_body_to_star_tracker);
+        config.map("q_body_to_gyro",                  model_config.q_body_to_gyro);
+        config.map("attitude_process_noise",          model_config.attitude_pn);
+        config.map("gyro_bias_process_noise",         model_config.gyro_bias_pn);
+        config.map("gyro_misalignment_process_noise", model_config.gyro_misalign_pn);
+        config.map("gyro_scale_factor_process_noise", model_config.gyro_sf_pn);
 
-        declare.config("attitude_covariance",          model_config.attitude_covar);
-        declare.config("gyro_bias_covariance",         model_config.gyro_bias_covar);
-        declare.config("gyro_misalignment_covariance", model_config.gyro_misalign_covar);
-        declare.config("gyro_scale_factor_covariance", model_config.gyro_sf_covar);
+        config.map("attitude_covariance",          model_config.attitude_covar);
+        config.map("gyro_bias_covariance",         model_config.gyro_bias_covar);
+        config.map("gyro_misalignment_covariance", model_config.gyro_misalign_covar);
+        config.map("gyro_scale_factor_covariance", model_config.gyro_sf_covar);
 
         double star_tracker_x_noise_1_sigma_deg = 0.0;
         double star_tracker_y_noise_1_sigma_deg = 0.0;
         double star_tracker_z_noise_1_sigma_deg = 0.0;
 
-        declare.config("star_tracker_x_noise_1_sigma_deg", star_tracker_x_noise_1_sigma_deg);
-        declare.config("star_tracker_y_noise_1_sigma_deg", star_tracker_y_noise_1_sigma_deg);
-        declare.config("star_tracker_z_noise_1_sigma_deg", star_tracker_z_noise_1_sigma_deg);
+        config.map("star_tracker_x_noise_1_sigma_deg", star_tracker_x_noise_1_sigma_deg);
+        config.map("star_tracker_y_noise_1_sigma_deg", star_tracker_y_noise_1_sigma_deg);
+        config.map("star_tracker_z_noise_1_sigma_deg", star_tracker_z_noise_1_sigma_deg);
 
         model_config.st_x_meas_noise = star_tracker_x_noise_1_sigma_deg * M_PI / 180.0;
         model_config.st_y_meas_noise = star_tracker_y_noise_1_sigma_deg * M_PI / 180.0;

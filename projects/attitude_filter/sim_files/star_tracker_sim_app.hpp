@@ -11,7 +11,7 @@ class StarTrackerSimApp : public SimAppBase {
 public:
     using SimAppBase::SimAppBase;
 
-    void configure_model(ConfigDeclarations& declare) override {
+    void configure_model(ConfigDeclarations& config) override {
         star_tracker_config model_config;
 
         double x_axis_noise_deg_1_sigma = 0.0;
@@ -19,21 +19,21 @@ public:
         double z_axis_noise_deg_1_sigma = 0.0;
         double max_rate_dps             = 0.0;
 
-        declare.config("x_axis_noise_deg_1_sigma", x_axis_noise_deg_1_sigma);
-        declare.config("y_axis_noise_deg_1_sigma", y_axis_noise_deg_1_sigma);
-        declare.config("z_axis_noise_deg_1_sigma", z_axis_noise_deg_1_sigma);
-        declare.config("max_rate_dps",             max_rate_dps);
+        config.map("x_axis_noise_deg_1_sigma", x_axis_noise_deg_1_sigma);
+        config.map("y_axis_noise_deg_1_sigma", y_axis_noise_deg_1_sigma);
+        config.map("z_axis_noise_deg_1_sigma", z_axis_noise_deg_1_sigma);
+        config.map("max_rate_dps",             max_rate_dps);
 
         model_config.x_axis_noise_rad_1_sigma = x_axis_noise_deg_1_sigma * M_PI / 180.0;
         model_config.y_axis_noise_rad_1_sigma = y_axis_noise_deg_1_sigma * M_PI / 180.0;
         model_config.z_axis_noise_rad_1_sigma = z_axis_noise_deg_1_sigma * M_PI / 180.0;
         model_config.max_rate_rps             = max_rate_dps             * M_PI / 180.0;
 
-        declare.config("q_body_to_star_tracker",  model_config.q_body_to_star_tracker);
-        declare.config("manual_outage_start_sec", model_config.manual_outage_start_sec);
-        declare.config("manual_outage_stop_sec",  model_config.manual_outage_stop_sec);
-        declare.config("outages_enabled",         model_config.outages_enabled);
-        model_config.random_seed = declare.get_seed(1);
+        config.map("q_body_to_star_tracker",  model_config.q_body_to_star_tracker);
+        config.map("manual_outage_start_sec", model_config.manual_outage_start_sec);
+        config.map("manual_outage_stop_sec",  model_config.manual_outage_stop_sec);
+        config.map("outages_enabled",         model_config.outages_enabled);
+        model_config.random_seed = config.get_seed(1);
 
         star_tracker = StarTrackerModel(model_config);
     }
