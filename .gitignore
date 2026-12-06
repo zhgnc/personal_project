@@ -65,4 +65,9 @@ Thumbs.db
 *~
 *.bak
 
+##########
+# Python #
+##########
+__pycache__/
+
 
