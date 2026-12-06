@@ -6,7 +6,7 @@ input_mapping:
 app_config:
   angle_random_walk_1_sigma: 3.14e-7   # [rad/s^(1/2)]
   rate_random_walk_1_sigma: 1.74e-10   # [rad/s^(3/2)]
-  turn_on_bias_rps:  { dispersion: gaussian, mean: 0.0, std: 0.00175, limit_sigma: 3.0 }   # [rad/s]
-  misalignments_rad: { dispersion: gaussian, mean: 0.0, std: 0.00175, limit_sigma: 3.0 }   # [rad]
-  scale_factors:     { dispersion: uniform, min: -1.0e-4, max: 1.0e-4 }                     # [-] (-100 to 100 PPM)
+  turn_on_bias_rps:  { dispersion: gaussian, mean: 0.0, std: 0.00175, limit_sigma: 3.0 }  # [rad/s]
+  misalignments_rad: { dispersion: gaussian, mean: 0.0, std: 0.00175, limit_sigma: 3.0 }  # [rad]
+  scale_factors:     { dispersion: uniform, min: -1.0e-4, max: 1.0e-4 }                   # [-] (-100 to 100 PPM)
   q_body_to_gyro: [0.0, 0.7071, 0.0, 0.7071]
