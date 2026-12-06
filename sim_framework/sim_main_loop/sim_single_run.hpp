@@ -69,7 +69,6 @@ private:
     std::size_t total_mc_runs;
 
     uint64_t initial_seed;
-    uint64_t seeds_per_run;
 
     // Runtime data
     uint64_t current_sim_time_usec;

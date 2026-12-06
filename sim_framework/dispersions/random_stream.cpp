@@ -1,124 +1,96 @@
 #include "random_stream.hpp"
 
-#include <array>
 #include <cmath>
-#include <limits>
 
 RandomStream::RandomStream(uint64_t seed) {
     engine.seed(seed);
 }
 
 double RandomStream::uniform(double min, double max) {
-    return min + (max - min) * uniform_01();
+    std::uniform_real_distribution<double> distribution(min, max);
+    return distribution(engine);
 }
 
-// Draws that fall in the uneven top end of the engine's range are thrown away,
-// so every value from min to max is equally likely
 int64_t RandomStream::uniform_int(int64_t min, int64_t max) {
-    uint64_t value_count = static_cast<uint64_t>(max - min) + 1;
-    uint64_t engine_max  = std::numeric_limits<uint64_t>::max();
-    uint64_t fair_limit  = engine_max - (engine_max % value_count);
+    std::uniform_int_distribution<int64_t> distribution(min, max);
+    return distribution(engine);
+}
 
-    uint64_t draw = engine();
-
-    bool draw_is_in_uneven_top = draw >= fair_limit;
-
-    while (draw_is_in_uneven_top == true) {
-        draw                  = engine();
-        draw_is_in_uneven_top = draw >= fair_limit;
-    }
-
-    return min + static_cast<int64_t>(draw % value_count);
+double RandomStream::gaussian(double mean, double std) {
+    return mean + std * standard_normal(engine);
 }
 
 double RandomStream::gaussian(double mean, double std, double limit_sigma) {
-    double sigma_draw = standard_normal();
+    double sigma_draw = standard_normal(engine);
 
     bool draw_is_past_limit = std::fabs(sigma_draw) > limit_sigma;
 
     while (draw_is_past_limit == true) {
-        sigma_draw         = standard_normal();
+        sigma_draw         = standard_normal(engine);
         draw_is_past_limit = std::fabs(sigma_draw) > limit_sigma;
     }
 
     return mean + std * sigma_draw;
 }
 
-// The sum of `dof` squared standard normal draws
 double RandomStream::chi_squared(int dof) {
-    double sum = 0.0;
-
-    for (int i = 0; i < dof; i++) {
-        double sigma_draw = standard_normal();
-        sum += sigma_draw * sigma_draw;
-    }
-
-    return sum;
+    std::chi_squared_distribution<double> distribution(dof);
+    return distribution(engine);
 }
 
+// std::lognormal_distribution needs a sigma above zero, and a sigma of zero is just the median
 double RandomStream::log_normal(double median, double sigma) {
-    return median * std::exp(sigma * standard_normal());
-}
+    bool sigma_is_zero = sigma == 0.0;
 
-// Counts how many exponential arrival times fit inside `mean`. This is exact for
-// any mean and never underflows, unlike multiplying uniform draws together
-int64_t RandomStream::poisson(double mean) {
-    int64_t count   = 0;
-    double  elapsed = -std::log(1.0 - uniform_01());
-
-    bool arrival_fits = elapsed < mean;
-
-    while (arrival_fits == true) {
-        count++;
-        elapsed     += -std::log(1.0 - uniform_01());
-        arrival_fits = elapsed < mean;
+    if (sigma_is_zero == true) {
+        return median;
     }
 
-    return count;
+    std::lognormal_distribution<double> distribution(std::log(median), sigma);
+    return distribution(engine);
+}
+
+// std::poisson_distribution needs a mean above zero, and a mean of zero always gives zero
+int64_t RandomStream::poisson(double mean) {
+    bool mean_is_zero = mean == 0.0;
+
+    if (mean_is_zero == true) {
+        return 0;
+    }
+
+    std::poisson_distribution<int64_t> distribution(mean);
+    return distribution(engine);
 }
 
 // Four standard normal components, normalized: this gives every attitude the same
 // chance, where uniform components would favor some attitudes over others
 quat<double> RandomStream::random_quat() {
-    std::array<double, 4> components;
-    double length_squared = 0.0;
-
-    bool too_short_to_normalize = true;
-
-    while (too_short_to_normalize == true) {
-        length_squared = 0.0;
-
-        for (std::size_t i = 0; i < 4; i++) {
-            components[i]   = standard_normal();
-            length_squared += components[i] * components[i];
-        }
-
-        too_short_to_normalize = length_squared < 1e-12;
-    }
-
-    double length = std::sqrt(length_squared);
+    quat<double> attitude;
 
     for (std::size_t i = 0; i < 4; i++) {
-        components[i] = components[i] / length;
+        attitude(i) = standard_normal(engine);
     }
 
-    quat<double> attitude;
-    attitude = components;
-
-    return attitude;
+    return attitude.normalize();
 }
 
-// The top 53 bits of a draw, scaled to [0, 1), so every value is exactly representable
-double RandomStream::uniform_01() {
-    return static_cast<double>(engine() >> 11) * (1.0 / 9007199254740992.0);
+// Mixing after each input keeps different combinations from landing on the same
+// seed, which XORing the inputs together would not (1 ^ 2 == 2 ^ 1)
+uint64_t RandomStream::app_seed(uint64_t initial_seed, uint64_t run_number, int priority, uint64_t seed_index) {
+    uint64_t seed = splitmix64(initial_seed);
+    seed          = splitmix64(seed ^ run_number);
+    seed          = splitmix64(seed ^ static_cast<uint64_t>(priority));
+    seed          = splitmix64(seed ^ seed_index);
+
+    return seed;
 }
 
-// Box-Muller. The first uniform is moved to (0, 1] so the log never sees zero
-double RandomStream::standard_normal() {
-    double first  = 1.0 - uniform_01();
-    double second = uniform_01();
+// SplitMix64's mixing function. Every step can be undone, so different inputs always
+// give different outputs, and changing one input bit changes about half the output bits
+uint64_t RandomStream::splitmix64(uint64_t value) {
+    value = value + 0x9e3779b97f4a7c15ULL;
+    value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    value = (value ^ (value >> 27)) * 0x94d049bb133111ebULL;
 
-    double two_pi = 6.283185307179586;
-
-    return std::sqrt(-2.0 * std::log(first)) * std::cos(two_pi * second);
+    return value ^ (value >> 31);
 }

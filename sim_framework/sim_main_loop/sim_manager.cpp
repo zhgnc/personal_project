@@ -9,7 +9,6 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     num_mc_runs          = get_yaml_value<size_t>(config, "number_of_monte_carlo_runs");
     num_threads          = get_yaml_value<size_t>(config, "number_of_threads");
     init_seed            = get_yaml_value<uint64_t>(config, "initial_random_seed");
-    seeds_per_run        = get_yaml_value<uint64_t>(config, "seeds_per_run");
     
     print_hdf5_file_tree   = get_yaml_value<bool>(config, "print_hdf5_file_format");
     print_file_attributes  = get_yaml_value<bool>(config, "print_hdf5_attributes_in_file_format");
@@ -35,16 +34,6 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     slowest_run_wall_clock_sec = 0.0;
     fastest_run_number         = 0;
     slowest_run_number         = 0;
-
-    uint64_t seeds_for_every_app = SimConfig::max_app_number * SimConfig::seeds_per_app;
-
-    bool runs_could_share_seeds = seeds_per_run < seeds_for_every_app;
-
-    if (runs_could_share_seeds == true) {
-        throw std::runtime_error("[SimManager] `seeds_per_run` is " + std::to_string(seeds_per_run) +
-                                 " but must be at least " + std::to_string(seeds_for_every_app) +
-                                 " (SimConfig::max_app_number * SimConfig::seeds_per_app) so runs never share seeds");
-    }
 
     bool too_many_threads = num_threads > SimConfig::max_thread_number;
 
@@ -226,8 +215,7 @@ void SimManager::validate_apps() {
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];
 
-        validation_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name,
-                                     spec.config_file_name);
+        validation_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name);
     }
 
     validation_registry->resolve_and_validate();
@@ -369,7 +357,6 @@ SimSingleRunConfig SimManager::build_single_run_config(std::size_t run_number) {
     run_config.print_file_attributes  = print_file_attributes;
     run_config.total_mc_runs          = num_mc_runs;
     run_config.initial_random_seed    = init_seed;
-    run_config.seeds_per_run          = seeds_per_run;
 
     run_config.app_count = app_count;
 

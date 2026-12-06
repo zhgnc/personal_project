@@ -7,6 +7,7 @@
 //
 //   max_rate_dps: 3.0
 //   turn_on_bias_rps: { dispersion: gaussian, mean: 0.0, std: 0.00175, limit_sigma: 3.0 }
+//   misalignment_rad: { dispersion: gaussian, mean: 0.0, std: 0.001 }   (no limit_sigma: not cut off)
 //
 // The member's type sets the shape and element type. Each dispersion field is one
 // number for every element or a list matching that shape. Every problem in the

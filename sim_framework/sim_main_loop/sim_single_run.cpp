@@ -13,7 +13,6 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     run_number             = config_data.run_number;
     total_mc_runs          = config_data.total_mc_runs;
     initial_seed           = config_data.initial_random_seed;
-    seeds_per_run          = config_data.seeds_per_run;
     app_count              = config_data.app_count;
     io_connection_count    = config_data.io_connection_count;
 
@@ -90,10 +89,8 @@ void SimSingleRun::setup() {
     update_accessible_sim_data();
     SimControl sim_ctrl = make_ctrl();
 
-    uint64_t run_seed_start = initial_seed + run_number * seeds_per_run;
-
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].configure_app(run_seed_start);
+        app_runners[i].configure_app(initial_seed, run_number);
     }
 
     setup_io();
@@ -122,8 +119,7 @@ void SimSingleRun::setup_io() {
     for (std::size_t i = 0; i < io_connection_count; i++) {
         const IoConfigSpec& spec = io_connections[i];
 
-        io_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name,
-                             spec.config_file_name);
+        io_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name);
     }
 
     io_registry->resolve_and_validate();

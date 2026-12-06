@@ -119,18 +119,16 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
     return valid_entry;
 }
 
-// Each app's seeds are a slice picked by its priority, so priorities stay in range
 bool AppManifestParser::extract_priority(const YAML::Node& entry, std::size_t line, int& priority_out) {
     if (yaml_utilities.extract_int(entry, line, "priority", priority_out) == false) {
         return false;
     }
 
-    bool priority_is_out_of_range = priority_out < 1 || priority_out > static_cast<int>(SimConfig::max_app_number);
+    bool priority_is_below_one = priority_out < 1;
 
-    if (priority_is_out_of_range == true) {
-        yaml_utilities.record_error(yaml_utilities.line_label(line) + "`priority` must be between 1 and " +
-                                    std::to_string(SimConfig::max_app_number) +
-                                    " (SimConfig::max_app_number), got " + std::to_string(priority_out));
+    if (priority_is_below_one == true) {
+        yaml_utilities.record_error(yaml_utilities.line_label(line) + "`priority` must be at least 1, got " +
+                                    std::to_string(priority_out));
         return false;
     }
 

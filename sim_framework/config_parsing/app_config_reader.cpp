@@ -209,9 +209,9 @@ bool AppConfigReader::read_number(const YAML::Node& node, std::size_t line, cons
 
     double number = 0.0;
 
-    try {
-        number = node.as<double>();
-    } catch (const YAML::Exception&) {
+    bool value_is_a_number = YAML::convert<double>::decode(node, number);
+
+    if (value_is_a_number == false) {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + label + " must be " + expected + ", got '" +
                                     node.as<std::string>() + "'");
         return false;
@@ -273,6 +273,7 @@ bool AppConfigReader::read_dispersion(const YAML::Node& spec, std::size_t line, 
     return false;
 }
 
+// Without limit_sigma, draws are not cut off
 bool AppConfigReader::read_gaussian(const YAML::Node& spec, std::size_t line, const std::string& key,
                                     const ValueShape& shape, ElementValues& values_out) {
     const std::array<std::string, 4> gaussian_keys = {"dispersion", "mean", "std", "limit_sigma"};
@@ -282,12 +283,18 @@ bool AppConfigReader::read_gaussian(const YAML::Node& spec, std::size_t line, co
     ElementValues std_dev;
     ElementValues limit_sigma;
 
+    bool has_limit = spec["limit_sigma"].IsDefined();
+
     bool member_valid = check_floating_member(line, key, "gaussian", shape);
     bool mean_valid   = read_dispersion_field(spec, line, key, "mean", shape, false, mean);
     bool std_valid    = read_dispersion_field(spec, line, key, "std", shape, false, std_dev) == true &&
                         check_field(std_dev, shape, line, key, "std", FieldRule::NotNegative) == true;
-    bool limit_valid  = read_dispersion_field(spec, line, key, "limit_sigma", shape, false, limit_sigma) == true &&
-                        check_field(limit_sigma, shape, line, key, "limit_sigma", FieldRule::Positive) == true;
+    bool limit_valid  = true;
+
+    if (has_limit == true) {
+        limit_valid = read_dispersion_field(spec, line, key, "limit_sigma", shape, false, limit_sigma) == true &&
+                      check_field(limit_sigma, shape, line, key, "limit_sigma", FieldRule::Positive) == true;
+    }
 
     bool valid_spec = member_valid == true && mean_valid == true && std_valid == true && limit_valid == true;
 
@@ -298,8 +305,10 @@ bool AppConfigReader::read_gaussian(const YAML::Node& spec, std::size_t line, co
     for (std::size_t i = 0; i < element_count(shape); i++) {
         if (checking_before_runs() == true) {
             values_out[i] = mean[i];
-        } else {
+        } else if (has_limit == true) {
             values_out[i] = dispersion_stream->gaussian(mean[i], std_dev[i], limit_sigma[i]);
+        } else {
+            values_out[i] = dispersion_stream->gaussian(mean[i], std_dev[i]);
         }
     }
 

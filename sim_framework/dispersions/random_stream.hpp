@@ -1,11 +1,8 @@
 #ifndef RANDOM_STREAM_HPP
 #define RANDOM_STREAM_HPP
 
-// One app's stream of random draws for one run. The engine (mt19937_64) gives
-// the same raw numbers on every compiler, and the distributions are written here
-// instead of taken from <random>, whose algorithms differ between GCC and MSVC.
-// Uniform and integer draws match bit for bit everywhere; draws that use log, exp
-// or cos can differ in the last bit between math libraries.
+// One app's stream of random draws for one run, using <random>'s distributions.
+// A seed gives the same draws with the same compiler and standard library.
 
 #include <cstdint>
 #include <random>
@@ -19,6 +16,8 @@ public:
     double uniform(double min, double max);
     int64_t uniform_int(int64_t min, int64_t max); // min and max are both possible
 
+    double gaussian(double mean, double std);
+
     // Draws again whenever the value lands more than limit_sigma standard deviations out
     double gaussian(double mean, double std, double limit_sigma);
 
@@ -29,11 +28,14 @@ public:
     // Every attitude is equally likely
     quat<double> random_quat();
 
+    // An app's seed for one run. Index 0 seeds the app's dispersions and get_seed(n) is index n
+    static uint64_t app_seed(uint64_t initial_seed, uint64_t run_number, int priority, uint64_t seed_index);
+
 private:
-    double uniform_01(); // In [0, 1)
-    double standard_normal();
+    static uint64_t splitmix64(uint64_t value);
 
     std::mt19937_64 engine;
+    std::normal_distribution<double> standard_normal{0.0, 1.0};
 };
 
 #endif
