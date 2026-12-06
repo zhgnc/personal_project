@@ -6,10 +6,6 @@ input_mapping:
   - { input_port_name: q_j2000_to_star_tracker_meas, from_app_name: star_tracker_app,  from_port_name: q_j2000_to_star_tracker_meas }
   - { input_port_name: star_tracker_meas_valid,      from_app_name: star_tracker_app,  from_port_name: measurement_valid }
   - { input_port_name: star_tracker_meas_time,       from_app_name: star_tracker_app,  from_port_name: measurement_time }
-  - { input_port_name: q_j2000_to_body_true,         from_app_name: fake_dynamics_app, from_port_name: q_j2000_to_body_true }
-  - { input_port_name: true_rate_biases,             from_app_name: gyro_app,          from_port_name: rate_biases }
-  - { input_port_name: true_misalignments,           from_app_name: gyro_app,          from_port_name: misalignments }
-  - { input_port_name: true_scale_factors,           from_app_name: gyro_app,          from_port_name: scale_factors }
 
 # Values read in configure_model()
 app_config:

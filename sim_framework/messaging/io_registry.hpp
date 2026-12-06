@@ -89,6 +89,8 @@ public:
     // Internal use. Callers loop from 0 to the count and read one at a time
     std::size_t port_count() const { return port_record_count; }
     const PortRecord& port_at(std::size_t index) const { return port_records[index]; }
+    std::size_t app_count() const { return declared_app_count; }
+    const std::string& app_name_at(std::size_t index) const { return declared_app_names[index]; }
 
     // "app_name.port_name" of the output feeding this input, or an empty
     // string when the input is unconnected

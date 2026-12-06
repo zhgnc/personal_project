@@ -126,9 +126,12 @@ struct IoConfigSpec {
     std::optional<double> scaling_factor;
 };
 
+// The recorder writes these as attributes on the app's group
 struct AppTlmSettings {
-    double      rate_hz = 0.0;
-    AppTlmLevel level   = AppTlmLevel::Off;
+    double      rate_hz           = 0.0;
+    AppTlmLevel level             = AppTlmLevel::Off;
+    std::string class_name;
+    double      execution_rate_hz = 0.0;
 };
 
 struct ConnectionRequest {
