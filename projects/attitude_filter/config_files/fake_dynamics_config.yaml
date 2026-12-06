@@ -6,13 +6,13 @@ app_config:
   initial_quaternion: [0.0, 0.0, 0.0, 1.0]
 
   x_axis_period_s: 30.0
-  x_axis_amplitude_dps: 3.0
-  x_axis_shift_deg: 0.0
+  x_axis_amplitude_rps: 0.05235987755982989  # 3 deg/s
+  x_axis_shift_rad: 0.0
 
   y_axis_period_s: 30.0
-  y_axis_amplitude_dps: 3.0
-  y_axis_shift_deg: 90.0
+  y_axis_amplitude_rps: 0.05235987755982989  # 3 deg/s
+  y_axis_shift_rad: 1.5707963267948966       # 90 deg
 
   z_axis_period_s: 30.0
-  z_axis_amplitude_dps: 3.0
-  z_axis_shift_deg: 0.0
+  z_axis_amplitude_rps: 0.05235987755982989  # 3 deg/s
+  z_axis_shift_rad: 0.0

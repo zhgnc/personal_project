@@ -2,7 +2,6 @@
 #define af_SIM_APP_HPP
 
 #include <string>
-#include <cmath>
 
 #include "../../../sim_framework/sim_includes.hpp"
 #include "../../../projects/attitude_filter/models/attitude_filter/attitude_filter.hpp"
@@ -26,17 +25,9 @@ public:
         config.map("gyro_misalignment_covariance", model_config.gyro_misalign_covar);
         config.map("gyro_scale_factor_covariance", model_config.gyro_sf_covar);
 
-        double star_tracker_x_noise_1_sigma_deg = 0.0;
-        double star_tracker_y_noise_1_sigma_deg = 0.0;
-        double star_tracker_z_noise_1_sigma_deg = 0.0;
-
-        config.map("star_tracker_x_noise_1_sigma_deg", star_tracker_x_noise_1_sigma_deg);
-        config.map("star_tracker_y_noise_1_sigma_deg", star_tracker_y_noise_1_sigma_deg);
-        config.map("star_tracker_z_noise_1_sigma_deg", star_tracker_z_noise_1_sigma_deg);
-
-        model_config.st_x_meas_noise = star_tracker_x_noise_1_sigma_deg * M_PI / 180.0;
-        model_config.st_y_meas_noise = star_tracker_y_noise_1_sigma_deg * M_PI / 180.0;
-        model_config.st_z_meas_noise = star_tracker_z_noise_1_sigma_deg * M_PI / 180.0;
+        config.map("star_tracker_x_noise_1_sigma_rad", model_config.st_x_meas_noise);
+        config.map("star_tracker_y_noise_1_sigma_rad", model_config.st_y_meas_noise);
+        config.map("star_tracker_z_noise_1_sigma_rad", model_config.st_z_meas_noise);
 
         af = AttitudeFilter(model_config);
     }

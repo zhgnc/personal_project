@@ -5,10 +5,10 @@ input_mapping:
 
 # Values read in configure_model()
 app_config:
-  x_axis_noise_deg_1_sigma: 0.000278 # 0.000278 deg = 1.0 arcsec
-  y_axis_noise_deg_1_sigma: 0.000278 # 0.000278 deg = 1.0 arcsec
-  z_axis_noise_deg_1_sigma: 0.000833 # 0.000833 deg = 1.0 arcsec
-  max_rate_dps: 3.0
+  x_axis_noise_rad_1_sigma: 4.852015320544236e-06   # 0.000278 deg = 1.0 arcsec
+  y_axis_noise_rad_1_sigma: 4.852015320544236e-06   # 0.000278 deg = 1.0 arcsec
+  z_axis_noise_rad_1_sigma: 1.4538592669112765e-05  # 0.000833 deg = 3.0 arcsec
+  max_rate_rps: 0.05235987755982988                 # 3 deg/s
   q_body_to_star_tracker: [0.5, 0.5, 0.5, 0.5]
   manual_outage_start_sec: 900.0
   manual_outage_stop_sec: 1201.0

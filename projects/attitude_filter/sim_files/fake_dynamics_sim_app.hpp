@@ -16,31 +16,17 @@ public:
         q_attitude       = q_attitude.normalize();
         rot_vec_attitude = to_rot_vec(q_attitude);
 
-        double x_axis_amplitude_dps = 0.0;
-        double x_axis_shift_deg     = 0.0;
-        double y_axis_amplitude_dps = 0.0;
-        double y_axis_shift_deg     = 0.0;
-        double z_axis_amplitude_dps = 0.0;
-        double z_axis_shift_deg     = 0.0;
-
         config.map("x_axis_period_s",      x_axis_period_s);
-        config.map("x_axis_amplitude_dps", x_axis_amplitude_dps);
-        config.map("x_axis_shift_deg",     x_axis_shift_deg);
+        config.map("x_axis_amplitude_rps", x_axis_amplitude_rps);
+        config.map("x_axis_shift_rad",     x_axis_shift_rad);
 
         config.map("y_axis_period_s",      y_axis_period_s);
-        config.map("y_axis_amplitude_dps", y_axis_amplitude_dps);
-        config.map("y_axis_shift_deg",     y_axis_shift_deg);
+        config.map("y_axis_amplitude_rps", y_axis_amplitude_rps);
+        config.map("y_axis_shift_rad",     y_axis_shift_rad);
 
         config.map("z_axis_period_s",      z_axis_period_s);
-        config.map("z_axis_amplitude_dps", z_axis_amplitude_dps);
-        config.map("z_axis_shift_deg",     z_axis_shift_deg);
-
-        x_axis_amplitude_rps = x_axis_amplitude_dps * deg2rad;
-        x_axis_shift_rad     = x_axis_shift_deg     * deg2rad;
-        y_axis_amplitude_rps = y_axis_amplitude_dps * deg2rad;
-        y_axis_shift_rad     = y_axis_shift_deg     * deg2rad;
-        z_axis_amplitude_rps = z_axis_amplitude_dps * deg2rad;
-        z_axis_shift_rad     = z_axis_shift_deg     * deg2rad;
+        config.map("z_axis_amplitude_rps", z_axis_amplitude_rps);
+        config.map("z_axis_shift_rad",     z_axis_shift_rad);
 
         if (x_axis_period_s <= 0.0 || y_axis_period_s <= 0.0 || z_axis_period_s <= 0.0) {
             throw std::runtime_error("[fake_dynamics_sim_app.hpp] All axis periods must be > 0 (check fake_dynamics_config.yaml)");
@@ -94,8 +80,6 @@ private:
     double z_axis_period_s = 0.0;
     double z_axis_amplitude_rps;
     double z_axis_shift_rad;
-
-    double deg2rad = M_PI/180.0;
 };
 
 #endif

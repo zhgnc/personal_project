@@ -17,15 +17,9 @@ public:
         config.map("rate_random_walk_1_sigma",  model_config.rrw_1_sigma);
         config.map("turn_on_bias_rps",          model_config.init_bias_rps);
         config.map("misalignments_rad",         model_config.misalignments_rad);
+        config.map("scale_factors",             model_config.scale_factors);
         config.map("q_body_to_gyro",            model_config.q_body_to_gyro);
         model_config.random_seed = config.get_seed(1);
-
-        vector<double, 3> scale_factors_ppm;
-        config.map("scale_factors_ppm", scale_factors_ppm);
-
-        for (std::size_t i = 0; i < scale_factors_ppm.num_rows; i++) {
-            model_config.scale_factors(i) = scale_factors_ppm(i) * 1e-6;
-        }
 
         gyro = GyroModel(model_config);
     }
