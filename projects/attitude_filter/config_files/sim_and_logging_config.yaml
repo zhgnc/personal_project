@@ -10,3 +10,4 @@ print_io_report: true
 sim_stats_report_level: 3 
 base_logging_file_name: "zach_test"
 logging_file_save_directory: "projects/attitude_filter/results"
+app_manifest: "projects/attitude_filter/config_files/app_manifest.yaml"
