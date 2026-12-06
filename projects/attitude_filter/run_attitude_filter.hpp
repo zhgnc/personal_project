@@ -16,7 +16,7 @@ int run_attitude_filter() {
     make_app_class_factory<AttitudeFilterSimApp>("AttitudeFilterSimApp"),
   };
 
-  SimManager sim("projects/attitude_filter/config_files/sim_and_logging_config.yaml", available_apps);
+  SimManager sim("projects/attitude_filter/config_files/sim_config.yaml", available_apps);
 
   sim.run();
 
