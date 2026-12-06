@@ -2,134 +2,140 @@ import h5py
 import math
 import matplotlib.pyplot as plt
 
-import glob
-import os
+from plot_utilities import app_time_sec, figures_dir, find_hdf5_files, tlm_level
 
 rad2deg = 180.0 / math.pi
 
-hdf5_folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "results")
-figures_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "figures")
-os.makedirs(figures_dir, exist_ok=True)
-hdf5_files  = sorted(glob.glob(os.path.join(hdf5_folder, "*.hdf5")))
 
-num_mc_runs = len(hdf5_files)
+def plot_gyro_data():
+    hdf5_files  = find_hdf5_files()
+    num_mc_runs = len(hdf5_files)
+    level       = tlm_level(hdf5_files[0], "gyro_app")
 
-if not hdf5_files:
-    raise FileNotFoundError(f"No HDF5 files found in folder: {hdf5_folder}")
+    if level == "off":
+        return
 
-plt.style.use('dark_background')
+    plt.style.use('dark_background')
 
 
-# Plot measured delta angles
-fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
-axis_labels = ['X-Axis [deg]', 'Y-Axis [deg]', 'Z-Axis [deg]']
+    # Plot measured delta angles
+    fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
+    axis_labels = ['X-Axis [deg]', 'Y-Axis [deg]', 'Z-Axis [deg]']
 
-for file_idx, hdf5_path in enumerate(hdf5_files):
-    with h5py.File(hdf5_path, "r") as f:
-        delta_theta_data = f["/gyro/meas_delta_angles"][:]
-        sim_time_sec     = f["/sim/current_sim_time_sec"][:]
+    for file_idx, hdf5_path in enumerate(hdf5_files):
+        with h5py.File(hdf5_path, "r") as f:
+            delta_theta_data = f["/gyro_app/measured_delta_angles"][:]
+            sim_time_sec     = app_time_sec(f, "gyro_app")
+
+        for i in range(3):
+            axs[i].plot(sim_time_sec[1:], delta_theta_data[1:, i] * rad2deg, linewidth=0.5)
+
 
     for i in range(3):
-        axs[i].plot(sim_time_sec[1:], delta_theta_data[1:, i] * rad2deg, linewidth=0.5)
+        axs[i].set_ylabel(axis_labels[i], fontsize=16)
+        axs[i].grid(True)
+
+    axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
+    fig.suptitle(f"Gyro Measured Delta Angles vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.savefig(figures_dir + "/gyro_meas_delta_angles")
 
 
-for i in range(3):
-    axs[i].set_ylabel(axis_labels[i], fontsize=16)
-    axs[i].grid(True)
-
-axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
-fig.suptitle(f"Gyro Measured Delta Angles vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
-plt.tight_layout(rect=[0, 0, 1, 0.96])
-plt.savefig(figures_dir + "/gyro_meas_delta_angles")
+    # The rest are tlm_debug ports
+    if level != "debug":
+        return
 
 
-# Plot gyro biases
-fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
-axis_labels = ['X-Biases [deg/s]', 'Y-Biases [deg/s]', 'Z-Biases [deg/s]']
+    # Plot gyro biases
+    fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
+    axis_labels = ['X-Biases [deg/s]', 'Y-Biases [deg/s]', 'Z-Biases [deg/s]']
 
-for file_idx, hdf5_path in enumerate(hdf5_files):
-    with h5py.File(hdf5_path, "r") as f:
-        rate_biases     = f["/gyro/rate_biases"][:]
-        sim_time_sec     = f["/sim/current_sim_time_sec"][:]
+    for file_idx, hdf5_path in enumerate(hdf5_files):
+        with h5py.File(hdf5_path, "r") as f:
+            rate_biases     = f["/gyro_app/rate_biases"][:]
+            sim_time_sec     = app_time_sec(f, "gyro_app")
+
+        for i in range(3):
+            axs[i].plot(sim_time_sec[1:], rate_biases[1:, i] * rad2deg, linewidth=0.5)
+
 
     for i in range(3):
-        axs[i].plot(sim_time_sec[1:], rate_biases[1:, i] * rad2deg, linewidth=0.5)
+        axs[i].set_ylabel(axis_labels[i], fontsize=16)
+        axs[i].grid(True)
+
+    axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
+    fig.suptitle(f"Gyro Rate Biases vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.savefig(figures_dir + "/gyro_rate_biases")
 
 
-for i in range(3):
-    axs[i].set_ylabel(axis_labels[i], fontsize=16)
-    axs[i].grid(True)
+    # Plot gyro misalignments
+    fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
+    axis_labels = ['X-Axis [deg]', 'Y-Axis [deg]', 'Z-Axis [deg]']
 
-axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
-fig.suptitle(f"Gyro Rate Biases vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
-plt.tight_layout(rect=[0, 0, 1, 0.96])
-plt.savefig(figures_dir + "/gyro_rate_biases")
+    for file_idx, hdf5_path in enumerate(hdf5_files):
+        with h5py.File(hdf5_path, "r") as f:
+            misalignments    = f["/gyro_app/misalignments"][:]
+            sim_time_sec     = app_time_sec(f, "gyro_app")
 
+        for i in range(3):
+            axs[i].plot(sim_time_sec[1:], misalignments[1:, i] * rad2deg, linewidth=0.5)
 
-# Plot gyro misalignments
-fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
-axis_labels = ['X-Axis [deg]', 'Y-Axis [deg]', 'Z-Axis [deg]']
-
-for file_idx, hdf5_path in enumerate(hdf5_files):
-    with h5py.File(hdf5_path, "r") as f:
-        misalignments    = f["/gyro/misalignments"][:]
-        sim_time_sec     = f["/sim/current_sim_time_sec"][:]
 
     for i in range(3):
-        axs[i].plot(sim_time_sec[1:], misalignments[1:, i] * rad2deg, linewidth=0.5)
+        axs[i].set_ylabel(axis_labels[i], fontsize=16)
+        axs[i].grid(True)
+
+    axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
+    fig.suptitle(f"Gyro Misalignments vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.savefig(figures_dir + "/gyro_misalignments")
 
 
-for i in range(3):
-    axs[i].set_ylabel(axis_labels[i], fontsize=16)
-    axs[i].grid(True)
+    # Plot gyro scale factors
+    fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
+    axis_labels = ['X-Axis [PPM]', 'Y-Axis [PPM]', 'Z-Axis [PPM]']
 
-axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
-fig.suptitle(f"Gyro Misalignments vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
-plt.tight_layout(rect=[0, 0, 1, 0.96])
-plt.savefig(figures_dir + "/gyro_misalignments")
+    for file_idx, hdf5_path in enumerate(hdf5_files):
+        with h5py.File(hdf5_path, "r") as f:
+            scale_factors    = f["/gyro_app/scale_factors"][:]
+            sim_time_sec     = app_time_sec(f, "gyro_app")
 
+        for i in range(3):
+            axs[i].plot(sim_time_sec[1:], scale_factors[1:, i] * 1e6, linewidth=0.5)
 
-# Plot gyro scale factors
-fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
-axis_labels = ['X-Axis [PPM]', 'Y-Axis [PPM]', 'Z-Axis [PPM]']
-
-for file_idx, hdf5_path in enumerate(hdf5_files):
-    with h5py.File(hdf5_path, "r") as f:
-        scale_factors    = f["/gyro/scale_factors"][:]
-        sim_time_sec     = f["/sim/current_sim_time_sec"][:]
 
     for i in range(3):
-        axs[i].plot(sim_time_sec[1:], scale_factors[1:, i] * 1e6, linewidth=0.5)
+        axs[i].set_ylabel(axis_labels[i], fontsize=16)
+        axs[i].grid(True)
+
+    axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
+    fig.suptitle(f"Gyro Scale Factors vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.savefig(figures_dir + "/gyro_scale_factors")
 
 
-for i in range(3):
-    axs[i].set_ylabel(axis_labels[i], fontsize=16)
-    axs[i].grid(True)
+    # Plot total gyro errors
+    fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
+    axis_labels = ['X-Axis [deg]', 'Y-Axis [deg]', 'Z-Axis [deg]']
 
-axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
-fig.suptitle(f"Gyro Scale Factors vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
-plt.tight_layout(rect=[0, 0, 1, 0.96])
-plt.savefig(figures_dir + "/gyro_scale_factors")
+    for file_idx, hdf5_path in enumerate(hdf5_files):
+        with h5py.File(hdf5_path, "r") as f:
+            total_error  = f["/gyro_app/total_delta_angle_error"][:]
+            sim_time_sec = app_time_sec(f, "gyro_app")
 
+        for i in range(3):
+            axs[i].plot(sim_time_sec[1:], total_error[1:, i] * rad2deg, linewidth=0.5)
 
-# Plot total gyro errors
-fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
-axis_labels = ['X-Axis [deg]', 'Y-Axis [deg]', 'Z-Axis [deg]']
-
-for file_idx, hdf5_path in enumerate(hdf5_files):
-    with h5py.File(hdf5_path, "r") as f:
-        total_error  = f["/gyro/total_delta_angle_error"][:]
-        sim_time_sec = f["/sim/current_sim_time_sec"][:]
 
     for i in range(3):
-        axs[i].plot(sim_time_sec[1:], total_error[1:, i] * rad2deg, linewidth=0.5)
+        axs[i].set_ylabel(axis_labels[i], fontsize=16)
+        axs[i].grid(True)
+
+    axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
+    fig.suptitle(f"Gyro Delta Angle Total Error vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
+    plt.tight_layout(rect=[0, 0, 1, 0.96])
+    plt.savefig(figures_dir + "/gyro_total_error")
 
 
-for i in range(3):
-    axs[i].set_ylabel(axis_labels[i], fontsize=16)
-    axs[i].grid(True)
-
-axs[2].set_xlabel("Simulation Time (sec)", fontsize=16)
-fig.suptitle(f"Gyro Delta Angle Total Error vs Simulation Time ({num_mc_runs} MC runs)", fontsize=16)
-plt.tight_layout(rect=[0, 0, 1, 0.96])
-plt.savefig(figures_dir + "/gyro_total_error")
+plot_gyro_data()

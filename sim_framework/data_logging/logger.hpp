@@ -22,7 +22,6 @@ public:
     explicit Logger(const std::string& file_path);
     ~Logger();
 
-    // Public functions are only used by logging_app_base.hpp
     void close_file();
     void add_group(const std::string& path_to_group);
     void print_file_tree(const bool& print_file_attributes);

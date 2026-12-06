@@ -1,16 +1,27 @@
-q_body_to_gyro: [0.0, 0.7071, 0.0, 0.7071]
-q_body_to_star_tracker: [0.5, 0.5, 0.5, 0.5]
+# Subscribed inputs, one line each
+input_mapping:
+  - { input_port_name: meas_delta_thetas,            from_app_name: gyro_app,          from_port_name: measured_delta_angles }
+  - { input_port_name: gyro_meas_valid,              from_app_name: gyro_app,          from_port_name: measurement_valid }
+  - { input_port_name: gyro_meas_time,               from_app_name: gyro_app,          from_port_name: measurement_time }
+  - { input_port_name: q_j2000_to_star_tracker_meas, from_app_name: star_tracker_app,  from_port_name: q_j2000_to_star_tracker_meas }
+  - { input_port_name: star_tracker_meas_valid,      from_app_name: star_tracker_app,  from_port_name: measurement_valid }
+  - { input_port_name: star_tracker_meas_time,       from_app_name: star_tracker_app,  from_port_name: measurement_time }
 
-attitude_process_noise: 1e-13
-gyro_bias_process_noise: 8e-15
-gyro_misalignment_process_noise: 7e-15
-gyro_scale_factor_process_noise: 7e-15
+# Values read in configure_model()
+app_config:
+  q_body_to_gyro: [0.0, 0.7071, 0.0, 0.7071]
+  q_body_to_star_tracker: [0.5, 0.5, 0.5, 0.5]
 
-attitude_covariance: 1e-4
-gyro_bias_covariance: 3e-6
-gyro_misalignment_covariance: 5e-6  
-gyro_scale_factor_covariance: 3e-9
+  attitude_process_noise: 1e-13
+  gyro_bias_process_noise: 8e-15
+  gyro_misalignment_process_noise: 7e-15
+  gyro_scale_factor_process_noise: 7e-15
 
-star_tracker_x_noise_1_sigma_deg: 0.0005
-star_tracker_y_noise_1_sigma_deg: 0.0005
-star_tracker_z_noise_1_sigma_deg: 0.001
+  attitude_covariance: 1e-4
+  gyro_bias_covariance: 3e-6
+  gyro_misalignment_covariance: 5e-6
+  gyro_scale_factor_covariance: 3e-9
+
+  star_tracker_x_noise_1_sigma_rad: 8.73e-6  # 1.8 arcsec
+  star_tracker_y_noise_1_sigma_rad: 8.73e-6  # 1.8 arcsec
+  star_tracker_z_noise_1_sigma_rad: 1.75e-5  # 3.6 arcsec

@@ -86,6 +86,15 @@ void Logger::write_attribute_to_generic_object(H5ObjType& obj, const std::string
 
     H5::DataType datatype = HDF5Type<T>::get();
     H5::DataSpace dataspace(H5S_SCALAR);
+
+    // Vectors, matrices, quaternions, and rotation vectors keep their shape, like their datasets do
+    constexpr std::size_t num_dims = DataTraits<T>::num_dimensions;
+
+    if constexpr (num_dims > 0) {
+        std::array<hsize_t, num_dims> shape = DataTraits<T>::dimension_sizes();
+        dataspace = H5::DataSpace(num_dims, shape.data());
+    }
+
     H5::Attribute attr = obj.createAttribute(attribute_name, datatype, dataspace);
 
     // Note, HDF5 writes std::strings by value to attributes and by reference for numerical types.
