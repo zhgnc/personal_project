@@ -5,10 +5,10 @@
 // per app
 //
 //   apps:
-//     - { name: gyro_app, class: GyroSimApp, enabled: true, priority: 2, rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 1.0, config: gyro_config.yaml }
+//     - { name: gyro_app, class: GyroSimApp, enabled: true, priority: 2, execution_rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 1.0, config_file: gyro_config.yaml }
 //
 // `priority` sets the execution order (lower steps first) and must be unique
-// among enabled apps. `config` is relative to the manifest's own folder, and
+// among enabled apps. `config_file` is relative to the manifest's own folder, and
 // every app needs one. `tlm_level` is off, required, or debug (see recorder.hpp).
 // Every problem in the file is reported at once.
 
@@ -26,12 +26,12 @@
 struct AppManifestEntry {
     std::string instance_name;
     std::string class_name;
-    bool        enabled     = false;
-    int         priority    = 0;
-    double      rate_hz     = 0.0;
-    AppTlmLevel tlm_level   = AppTlmLevel::Off;
-    double      tlm_rate_hz = 0.0;
-    std::string config_path;
+    bool        enabled           = false;
+    int         priority          = 0;
+    double      execution_rate_hz = 0.0;
+    AppTlmLevel tlm_level         = AppTlmLevel::Off;
+    double      tlm_rate_hz       = 0.0;
+    std::string config_file;
     std::size_t line = 0; // Manifest line, for error messages
 };
 
@@ -55,7 +55,7 @@ private:
     bool extract_priority(const YAML::Node& entry, std::size_t line, int& priority_out);
     bool extract_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out);
     bool extract_tlm_level(const YAML::Node& entry, std::size_t line, AppTlmLevel& level_out);
-    bool extract_config_path(const YAML::Node& entry, std::size_t line, std::string& config_path_out);
+    bool extract_config_file(const YAML::Node& entry, std::size_t line, std::string& config_file_out);
     std::string resolve_config_path(const std::string& config_path) const;
     bool check_name_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app);
     bool check_priority_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app);
@@ -63,7 +63,7 @@ private:
     YamlParserUtilities yaml_utilities;
 
     const std::array<std::string, 1> root_keys  = {"apps"};
-    const std::array<std::string, 8> entry_keys = {"name", "class", "enabled", "priority", "rate_hz", "tlm_level", "tlm_rate_hz", "config"};
+    const std::array<std::string, 8> entry_keys = {"name", "class", "enabled", "priority", "execution_rate_hz", "tlm_level", "tlm_rate_hz", "config_file"};
 };
 
 #endif

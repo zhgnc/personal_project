@@ -90,7 +90,7 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
     if (entry_is_not_a_map == true) {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + "App entry " + std::to_string(entry_number) +
                                     " is not a set of named fields; each entry needs the keys "
-                                    "name, class, enabled, priority, rate_hz, tlm_level, tlm_rate_hz, config");
+                                    "name, class, enabled, priority, execution_rate_hz, tlm_level, tlm_rate_hz, config_file");
         return false;
     }
 
@@ -102,10 +102,10 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
     bool class_valid     = yaml_utilities.extract_name(entry, line, "class", app_out.class_name);
     bool enabled_valid   = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
     bool priority_valid  = extract_priority(entry, line, app_out.priority);
-    bool rate_valid      = extract_rate(entry, line, "rate_hz", app_out.rate_hz);
+    bool rate_valid      = extract_rate(entry, line, "execution_rate_hz", app_out.execution_rate_hz);
     bool tlm_level_valid = extract_tlm_level(entry, line, app_out.tlm_level);
     bool tlm_rate_valid  = extract_rate(entry, line, "tlm_rate_hz", app_out.tlm_rate_hz);
-    bool config_valid    = extract_config_path(entry, line, app_out.config_path);
+    bool config_valid    = extract_config_file(entry, line, app_out.config_file);
 
     bool valid_entry = name_valid      == true &&
                        class_valid     == true &&
@@ -170,20 +170,20 @@ bool AppManifestParser::extract_tlm_level(const YAML::Node& entry, std::size_t l
 }
 
 // Every app needs a config file with `input_mapping:` and `app_config:`
-bool AppManifestParser::extract_config_path(const YAML::Node& entry, std::size_t line, std::string& config_path_out) {
-    if (yaml_utilities.extract_string(entry, line, "config", config_path_out) == false) {
+bool AppManifestParser::extract_config_file(const YAML::Node& entry, std::size_t line, std::string& config_file_out) {
+    if (yaml_utilities.extract_string(entry, line, "config_file", config_file_out) == false) {
         return false;
     }
 
-    bool config_path_is_empty = config_path_out.empty() == true;
+    bool config_file_is_empty = config_file_out.empty() == true;
 
-    if (config_path_is_empty == true) {
-        yaml_utilities.record_error(yaml_utilities.line_label(line) + "`config` is empty. Every app needs a config "
+    if (config_file_is_empty == true) {
+        yaml_utilities.record_error(yaml_utilities.line_label(line) + "`config_file` is empty. Every app needs a config "
                                     "file with `input_mapping:` and `app_config:` sections");
         return false;
     }
 
-    config_path_out = resolve_config_path(config_path_out);
+    config_file_out = resolve_config_path(config_file_out);
     return true;
 }
 

@@ -12,7 +12,7 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
     double app_rate_hz   = 1.0 / app->dt_sec();
     uint64_t sim_dt_usec = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
 
-    throw_if_rate_does_not_fit("Rate", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
+    throw_if_rate_does_not_fit("execution_rate_hz", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
 
     bool recording_is_off = tlm_settings.level == AppTlmLevel::Off;
 
@@ -22,7 +22,7 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 
     uint64_t tlm_dt_usec = static_cast<uint64_t>(sec2usec / tlm_settings.rate_hz);
 
-    throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its rate", app_rate_hz, app_dt_usec);
+    throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its execution_rate_hz", app_rate_hz, app_dt_usec);
 }
 
 // Runs configure_model() on the prototype before the threads start, so every config

@@ -1,5 +1,5 @@
 apps:
-  - { name: fake_dynamics_app,   class: FakeDynamicsSimApp,   enabled: true, priority: 1, rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 5.0, config: fake_dynamics_config.yaml }
-  - { name: gyro_app,            class: GyroSimApp,           enabled: true, priority: 2, rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 5.0, config: gyro_config.yaml }
-  - { name: star_tracker_app,    class: StarTrackerSimApp,    enabled: true, priority: 3, rate_hz: 1.0, tlm_level: debug, tlm_rate_hz: 1.0, config: star_tracker_config.yaml }
-  - { name: attitude_filter_app, class: AttitudeFilterSimApp, enabled: true, priority: 4, rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 1.0, config: attitude_filter_config.yaml }
+  - { name: fake_dynamics_app,   class: FakeDynamicsSimApp,   enabled: true, priority: 1, execution_rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 5.0, config_file: fake_dynamics_config.yaml }
+  - { name: gyro_app,            class: GyroSimApp,           enabled: true, priority: 2, execution_rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 5.0, config_file: gyro_config.yaml }
+  - { name: star_tracker_app,    class: StarTrackerSimApp,    enabled: true, priority: 3, execution_rate_hz: 1.0, tlm_level: debug, tlm_rate_hz: 1.0, config_file: star_tracker_config.yaml }
+  - { name: attitude_filter_app, class: AttitudeFilterSimApp, enabled: true, priority: 4, execution_rate_hz: 5.0, tlm_level: debug, tlm_rate_hz: 1.0, config_file: attitude_filter_config.yaml }
