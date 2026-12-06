@@ -1,5 +1,7 @@
 #include "connection_yaml.hpp"
 
+#include <cmath>
+#include <limits>
 #include <stdexcept>
 
 ConnectionYamlParser::ConnectionYamlParser(const std::string& owning_app_name, const std::string& path_to_config) {
@@ -88,7 +90,7 @@ AppConnections ConnectionYamlParser::read_connections(const YAML::Node& input_ma
     return app_connections;
 }
 
-// Returns true only when all three fields are valid, so a broken entry never
+// Returns true only when every field is valid, so a broken entry never
 // becomes a half-formed connection
 bool ConnectionYamlParser::parse_entry(const YAML::Node& entry, std::size_t entry_number, IoConfigSpec& spec_out) {
     std::size_t line = yaml_utilities.line_of(entry);
@@ -110,10 +112,38 @@ bool ConnectionYamlParser::parse_entry(const YAML::Node& entry, std::size_t entr
     bool input_ok     = yaml_utilities.extract_name(entry, line, "input_port_name", spec_out.input_port_name);
     bool from_app_ok  = yaml_utilities.extract_name(entry, line, "from_app_name", spec_out.from_app_name);
     bool from_port_ok = yaml_utilities.extract_name(entry, line, "from_port_name", spec_out.from_port_name);
+    bool scaling_ok   = extract_scaling(entry, line, spec_out.scaling_factor);
 
-    bool valid_entry = input_ok == true && from_app_ok == true && from_port_ok == true;
+    bool valid_entry = input_ok == true && from_app_ok == true && from_port_ok == true && scaling_ok == true;
 
     return valid_entry;
+}
+
+// `scaling_factor:` is optional. It multiplies the input every frame, so it has to be finite and
+// larger in magnitude than machine epsilon
+bool ConnectionYamlParser::extract_scaling(const YAML::Node& entry, std::size_t line, std::optional<double>& scaling_out) {
+    bool entry_has_no_scaling = entry["scaling_factor"].IsDefined() == false;
+
+    if (entry_has_no_scaling == true) {
+        return true;
+    }
+
+    double scaling_factor = 0.0;
+
+    if (yaml_utilities.extract_double(entry, line, "scaling_factor", scaling_factor) == false) {
+        return false;
+    }
+
+    bool scaling_is_usable = std::isfinite(scaling_factor) == true && std::abs(scaling_factor) > std::numeric_limits<double>::epsilon();
+
+    if (scaling_is_usable == false) {
+        yaml_utilities.record_error(yaml_utilities.line_label(line) + "`scaling_factor` must be a finite number larger in "
+                                    "magnitude than machine epsilon (2.2e-16)");
+        return false;
+    }
+
+    scaling_out = scaling_factor;
+    return true;
 }
 
 void ConnectionYamlParser::check_app_config(const YAML::Node& app_config) {

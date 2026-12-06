@@ -22,12 +22,18 @@ const AppIoInfo& IoRegistry::plan_for(const std::string& app_name) const {
 // The memcpy is safe because both ends were checked before the binding was
 // built: add_record() static_asserts that the port's type is trivially
 // copyable, and check_types_match() rejects the connection unless source
-// and destination are the exact same type
+// and destination are the exact same type. An input with a scaling_factor is copied
+// by its copy_scaled<T>() instead, which multiplies as it copies
 void IoRegistry::copy_data(const AppIoInfo& plan) const {
     for (std::size_t i = 0; i < plan.input_copy_count; i++) {
         const CopyBinding& binding = plan.input_copies[i];
 
-        std::memcpy(binding.destination_ptr, binding.source_ptr, binding.size_bytes);
+        if (binding.scaling_function == nullptr) {
+            std::memcpy(binding.destination_ptr, binding.source_ptr, binding.size_bytes);
+        } else {
+            binding.scaling_function(binding.source_ptr, binding.destination_ptr,
+                                     binding.scaling_factor);
+        }
     }
 }
 

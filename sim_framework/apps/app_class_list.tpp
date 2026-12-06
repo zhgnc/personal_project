@@ -11,7 +11,7 @@
 // Called by SimManager once per enabled manifest entry of this class
 template<typename AppType>
 SimAppPrototype build_app_prototype(const AppManifestEntry& entry) {
-    AppType generic_sim_app(entry.instance_name, entry.rate_hz, entry.priority, entry.config_path);
+    AppType generic_sim_app(entry.instance_name, entry.execution_rate_hz, entry.priority, entry.config_file);
 
     SimAppPrototype app_prototype(std::move(generic_sim_app));
 

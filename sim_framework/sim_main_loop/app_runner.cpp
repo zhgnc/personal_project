@@ -12,7 +12,7 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
     double app_rate_hz   = 1.0 / app->dt_sec();
     uint64_t sim_dt_usec = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
 
-    throw_if_rate_does_not_fit("Rate", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
+    throw_if_rate_does_not_fit("execution_rate_hz", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
 
     bool recording_is_off = tlm_settings.level == AppTlmLevel::Off;
 
@@ -22,14 +22,14 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 
     uint64_t tlm_dt_usec = static_cast<uint64_t>(sec2usec / tlm_settings.rate_hz);
 
-    throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its rate", app_rate_hz, app_dt_usec);
+    throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its execution_rate_hz", app_rate_hz, app_dt_usec);
 }
 
 // Runs configure_model() on the prototype before the threads start, so every config
 // problem is reported up front
 void AppRunner::check_config() {
     AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
-    ConfigDeclarations declare(config_reader, 0, 0, app->priority());
+    ConfigDeclarations config(config_reader, 0, 0, app->priority());
 
     // A bad value is recorded rather than thrown so the whole file is reported at once,
     // which means the app's code keeps running with a member that was never filled. If
@@ -37,7 +37,7 @@ void AppRunner::check_config() {
     // must be positive"), the catch reports the recorded config errors instead, since
     // they are the real cause. With no config errors, the app's exception is rethrown
     try {
-        app->configure_model(declare); // User defined code
+        app->configure_model(config); // User defined code
     } catch (...) {
         config_reader.throw_if_errors();
         throw;
@@ -54,9 +54,9 @@ void AppRunner::configure_app(uint64_t initial_seed, uint64_t run_number) {
 
     RandomStream dispersion_stream(dispersion_seed);
     AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream);
-    ConfigDeclarations declare(config_reader, initial_seed, run_number, app->priority());
+    ConfigDeclarations config(config_reader, initial_seed, run_number, app->priority());
 
-    app->configure_model(declare); // User defined code
+    app->configure_model(config); // User defined code
 }
 
 // Inputs are copied in first, so the app starts from what the apps before it set up

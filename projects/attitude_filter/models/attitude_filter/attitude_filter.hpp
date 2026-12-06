@@ -5,7 +5,6 @@
 #include <cmath>
 
 #include "attitude_filter_struct_defs.hpp"
-#include "utilities/yaml_utilities.hpp"
 
 class AttitudeFilter
 {

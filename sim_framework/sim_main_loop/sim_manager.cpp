@@ -215,7 +215,7 @@ void SimManager::validate_apps() {
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];
 
-        validation_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name);
+        validation_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name, spec.scaling_factor);
     }
 
     validation_registry->resolve_and_validate();

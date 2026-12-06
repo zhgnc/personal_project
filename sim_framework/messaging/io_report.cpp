@@ -38,6 +38,10 @@ std::string IoReport::build(const std::array<PortRecord, SimConfig::max_port_num
 
             if (record.is_connected() == true) {
                 out << "  from " << source_name_of(ports, record);
+
+                if (record.input_scaling_factor.has_value() == true) {
+                    out << "  x " << record.input_scaling_factor.value();
+                }
             } else if (record.is_optional == true) {
                 out << "  (optional, using default)";
             } else {

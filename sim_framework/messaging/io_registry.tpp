@@ -62,7 +62,18 @@ void IoRegistry::add_record(const std::string& port_name, T& class_data_ptr, Por
     record.last_write_usec        = std::numeric_limits<uint64_t>::max();
     record.add_dataset            = add_dataset;
 
+    if constexpr (InputScaling<T>::supported == true) {
+        record.scaling_function = copy_scaled<T>;
+    } else {
+        record.scaling_function = nullptr;
+    }
+
     port_record_count++;
+}
+
+template<typename T>
+void IoRegistry::copy_scaled(const void* source, void* destination, double scaling_factor) {
+    InputScaling<T>::apply(*static_cast<const T*>(source), *static_cast<T*>(destination), scaling_factor);
 }
 
 #endif
