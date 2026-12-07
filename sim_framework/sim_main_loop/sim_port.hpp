@@ -12,7 +12,6 @@
 
 struct SimPort {
     double   sim_time_sec         = 0.0;
-    uint64_t sim_time_usec        = 0;
     double   sim_elapsed_time_sec = 0.0; // sim_time_sec - sim_start_time_sec
     uint64_t sim_step_count       = 0;
     uint64_t app_step_count       = 0; // Each AppRunner writes its own app's count here before copying its inputs

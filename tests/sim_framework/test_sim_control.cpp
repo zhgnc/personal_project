@@ -63,7 +63,6 @@ public:
     using SimAppBase::SimAppBase;
     double start_sec   = 0.0;
     double time_sec    = -1.0;
-    uint64_t time_usec = 1;
     double elapsed_sec = -1.0;
     uint64_t sim_steps = 1;
     uint64_t own_steps = 1;
@@ -71,20 +70,18 @@ public:
     void configure_model(ConfigDeclarations& config) override { config.map("start_sec", start_sec); }
     void declare_io(IoDeclarations& io) override {
         io.sub("sim_time_sec",         time_sec);
-        io.sub("sim_time_usec",        time_usec);
         io.sub("sim_elapsed_time_sec", elapsed_sec);
         io.sub("sim_step_count",       sim_steps);
         io.sub("app_step_count",       own_steps);
     }
     void initialize(SimControl&) override {
-        bool right = time_sec == start_sec && time_usec == static_cast<uint64_t>(start_sec) * 1000000 &&
-                     elapsed_sec == 0.0 && sim_steps == 0 && own_steps == 0;
+        bool right = time_sec == start_sec && elapsed_sec == 0.0 && sim_steps == 0 && own_steps == 0;
         clock_wrong += right ? 0 : 1;
     }
     void step(SimControl&) override {
         double now_sec = start_sec + static_cast<double>(expected);
-        bool right = time_sec == now_sec && time_usec == static_cast<uint64_t>(now_sec) * 1000000 &&
-                     elapsed_sec == static_cast<double>(expected) && sim_steps == 5 * expected && own_steps == expected;
+        bool right = time_sec == now_sec && elapsed_sec == static_cast<double>(expected) &&
+                     sim_steps == 5 * expected && own_steps == expected;
         clock_wrong += right ? 0 : 1;
         expected++;
         clock_steps++;
@@ -186,7 +183,6 @@ TEST(SimControl, AllChecks) {
     {
         write_file("ports/clock.yaml", "input_mapping:\n"
             "  - { input_port_name: sim_time_sec,         from_app_name: sim, from_port_name: sim_time_sec }\n"
-            "  - { input_port_name: sim_time_usec,        from_app_name: sim, from_port_name: sim_time_usec }\n"
             "  - { input_port_name: sim_elapsed_time_sec, from_app_name: sim, from_port_name: sim_elapsed_time_sec }\n"
             "  - { input_port_name: sim_step_count,       from_app_name: sim, from_port_name: sim_step_count }\n"
             "  - { input_port_name: app_step_count,       from_app_name: sim, from_port_name: app_step_count }\n"

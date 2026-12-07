@@ -70,6 +70,7 @@ private:
     uint64_t initial_seed;
 
     // Runtime data
+    uint64_t sim_time_usec;
     SimPort sim_port;
 
     double actual_stop_time_sec;

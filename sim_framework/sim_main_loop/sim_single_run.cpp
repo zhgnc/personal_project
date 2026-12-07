@@ -24,8 +24,8 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     stop_message           = "None Provided";
     actual_stop_time_sec   = stop_time_sec;
 
+    sim_time_usec                 = start_time_usec;
     sim_port.sim_time_sec         = start_time_sec;
-    sim_port.sim_time_usec        = start_time_usec;
     sim_port.sim_elapsed_time_sec = 0.0;
     sim_port.sim_step_count       = 0;
     
@@ -43,7 +43,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
 SimRunStats SimSingleRun::run() {
     setup();
 
-    while (sim_port.sim_time_usec <= stop_time_usec && stop_type == StopType::NoStop) {
+    while (sim_time_usec <= stop_time_usec && stop_type == StopType::NoStop) {
         step();
     }
 
@@ -83,7 +83,7 @@ void SimSingleRun::setup() {
     sim_data_logger = std::make_unique<SimDataLogger>(*logger);
 
     sim_data_logger->configure_file_with_sim_data(sim_port.sim_time_sec,
-                                                  sim_port.sim_time_usec,
+                                                  sim_time_usec,
                                                   sim_rate_hz,
                                                   sim_port.sim_step_count);
 
@@ -136,18 +136,18 @@ void SimSingleRun::setup_io() {
 
 void SimSingleRun::step() {
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].check_step(sim_port.sim_time_usec);
+        app_runners[i].check_step(sim_time_usec);
 
         if (stop_type == StopType::AfterApp) {
             return;
         }
     }
 
-    logger->log_data(sim_port.sim_time_usec);
+    logger->log_data(sim_time_usec);
 
-    sim_port.sim_time_usec        += sim_dt_usec;
-    sim_port.sim_time_sec          = sim_port.sim_time_usec / sec2usec;
-    sim_port.sim_elapsed_time_sec  = (sim_port.sim_time_usec - start_time_usec) / sec2usec;
+    sim_time_usec                 += sim_dt_usec;
+    sim_port.sim_time_sec          = sim_time_usec / sec2usec;
+    sim_port.sim_elapsed_time_sec  = (sim_time_usec - start_time_usec) / sec2usec;
     sim_port.sim_step_count        = sim_port.sim_step_count + 1;
 }
 
