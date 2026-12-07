@@ -21,65 +21,64 @@ cd personal_project
 Run the rest of the commands from this folder: on Windows in PowerShell or Command Prompt, on Linux/macOS
 in any terminal. MSYS2's terminal can't see Windows programs like Docker by default.
 
-### 3. Start the container
+### 3. Build the image
 Start Docker Desktop and wait until it shows the engine is running. Then
 ```bash
-docker compose up -d --build
+docker build -t sim -f docker/Dockerfile .
 ```
-Docker reads `compose.yaml`, builds the image from `Dockerfile`, and starts a container from it in the
-background. The first build takes several minutes because it compiles the third party libraries. After
-that the image is reused, and the same command takes seconds.
+This builds an image named `sim` from `docker/Dockerfile`. The first build takes several minutes because it
+compiles the third party libraries.
 
-### 4. Build, run, and plot
-Open a shell in the container:
+### 4. Create the container and open it
 ```bash
-docker compose exec dev bash
+docker run -it --name sim -v "${PWD}:/workspace" -v sim_build:/workspace/build -w /workspace sim bash
 ```
-You are now in a Linux shell in `/workspace`, which is your repo folder. Build and run the sim, then plot it:
+In Command Prompt, use `%cd%` instead of `${PWD}`. Your terminal is now a Linux shell inside the container,
+in `/workspace`, which is your repo folder. Build and run the sim, then plot it:
 ```bash
 ./build_all_and_run.sh
 python projects/attitude_filter/post_processing/plot_all_results.py
 ```
 The results are in `projects/attitude_filter/results/` and the figures in
-`projects/attitude_filter/post_processing/figures/`, so you can open them on your machine. `exit` leaves
-the shell; the container keeps running until you stop it.
+`projects/attitude_filter/post_processing/figures/`, so you can open them on your machine.
 
-### 5. Stop the container
+### 5. Close it and open it again
+`exit` leaves the shell and stops the container. The container and your build are kept, so later you open
+the same container with
 ```bash
-docker compose down
+docker start -ai sim
 ```
-This removes the container but keeps the image and your build, so the next `docker compose up -d --build`
-takes seconds and `./build_updated_and_run.sh` only rebuilds what changed.
 
-### How the container fits together
-- **Image**: a read-only Linux install built from `Dockerfile`. Docker caches each step, so a rebuild only
-  reruns the steps from the first one whose input changed. `--build` checks for changes on every `up`
-- **Container**: a running copy of the image, the `dev` service in `compose.yaml`. Anything changed inside
-  it is lost when it is removed, except in the two places below. To keep a tool, add it to the Dockerfile
-- **Repo folder**: your clone, mounted at `/workspace`. It is the same folder, not a copy: the container
-  builds the edits you make on your machine, and what the container writes shows up on your machine
-- **`build/`**: kept in a Docker volume named after the folder, e.g. `personal_project_build`, so builds
-  survive `docker compose down` and never mix with files on your machine
+### What the pieces are
+- **Image** `sim`: a read-only Linux install built from `docker/Dockerfile`
+- **Container** `sim`: your copy of the image, made once by `docker run` and reopened by `docker start`.
+  Anything installed in it by hand is lost when it is deleted; to keep a tool, add it to the Dockerfile
+- **Repo folder**: mounted at `/workspace` by the first `-v`. It is the same folder, not a copy, so the
+  container builds the edits you make on your machine, and what it writes shows up on your machine
+- **Volume** `sim_build`: holds `build/` (the second `-v`), so container builds never mix with a build on
+  your machine
+
+### After a change to `docker/`, `cmake/dependency_versions.cmake`, or `cmake/dependencies/`
+Rebuild the image, delete the old container, and create a new one from the new image with step 4:
+```bash
+docker build -t sim -f docker/Dockerfile .
+docker rm sim
+```
+Docker caches each step of the Dockerfile, so only the steps from the first changed one run again.
 
 ### Docker commands
-| Command                                             | What it does                                                   |
-|-----------------------------------------------------|----------------------------------------------------------------|
-| `docker compose up -d --build`                      | Build the image if it changed and start the container          |
-| `docker compose exec dev bash`                      | Open a shell in the container. Open as many as you like        |
-| `docker compose exec dev ./tests/run_unit_tests.sh` | Run one command in the container without opening a shell       |
-| `docker compose ps`                                 | Show this folder's container and whether it is running         |
-| `docker compose down`                               | Stop and remove the container. The image and `build/` stay     |
-| `docker compose down -v`                            | Also delete the `build/` volume, so the next build starts over |
-| `docker system df`                                  | Disk used by images, containers, volumes, and the build cache  |
-| `docker builder prune`                              | Delete the build cache, so the next image build starts over    |
+| Command                      | What it does                                                        |
+|------------------------------|---------------------------------------------------------------------|
+| `docker ps -a`               | List the containers, running or stopped                             |
+| `docker exec -it sim bash`   | Open a second shell in the running container                        |
+| `docker images`              | List the images                                                     |
+| `docker volume ls`           | List the volumes                                                    |
+| `docker system df`           | Disk used by images, containers, volumes, and the build cache       |
+| `docker volume rm sim_build` | Delete the container's `build/`. The next build starts from scratch |
+| `docker builder prune`       | Delete the build cache, so the next image build starts from scratch |
 
-### Docker Desktop
-Everything the commands make also shows up in Docker Desktop:
-- **Containers**: a group named after the folder holds the `dev` container. Click the container for its
-  logs, its mounts, and an **Exec** tab that opens a shell inside it
-- **Images**: the image, named after the folder (e.g. `personal_project-dev`), and its size
-- **Volumes**: the `build/` volume and the files in it
-- **Builds**: every image build with its full log
+Docker Desktop shows the same images, containers, and volumes, plus each build's log and an **Exec** tab
+on each container that opens a shell in it.
 
 ## Everyday commands
 Run these in the container's shell:

@@ -6,7 +6,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends cmake ninja-build ccache gdb git python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt /tmp/requirements.txt
+COPY docker/requirements.txt /tmp/requirements.txt
 RUN python3 -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt \
  && rm /tmp/requirements.txt
