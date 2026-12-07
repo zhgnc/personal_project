@@ -1,4 +1,4 @@
-# The sim's dev container: gcc 15, CMake, Ninja, ccache, the pinned third party libraries (built from
+# The sim's build environment: gcc 15, CMake, Ninja, ccache, the pinned third party libraries (built from
 # cmake/dependencies into /opt/deps), and the Python packages the plot scripts use
 FROM gcc:15.2.0-trixie@sha256:3ae15afe768b06d0c0fe088d822ba5f8045c26630bdacc8d8e7713cf5d8e7289
 

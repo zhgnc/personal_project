@@ -4,83 +4,85 @@ other custom infastructure.
 
 ## Quick start: the attitude filter sim
 The attitude filter sim is the example project. It runs 10 Monte Carlo runs and writes one HDF5 file per
-run to `projects/attitude_filter/results/`. It builds and runs in a dev container: a Linux environment,
-defined in `.devcontainer/`, with the pinned compiler, CMake, Python packages, and third party libraries
-already installed. The only things you install are Git, Docker Desktop, and VS Code.
+run to `projects/attitude_filter/results/`. It builds and runs in a Docker container: a Linux environment
+with the pinned compiler, CMake, Python packages, and third party libraries already installed. You only
+install Git and Docker Desktop, and you keep editing the code on your machine with any editor.
 
 ### 1. Install the tools (once)
 1. [Git](https://git-scm.com/downloads)
 2. [Docker Desktop](https://www.docker.com/products/docker-desktop/). On Windows, keep the WSL 2 option. If
    Docker Desktop says WSL needs to be installed or updated, run `wsl --install` or `wsl --update` and restart
-3. [VS Code](https://code.visualstudio.com/download) and its
-   [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension
 
-### 2. Clone and open the repo
+### 2. Clone the repo
 ```bash
 git clone https://github.com/zhgnc/personal_project.git
+cd personal_project
 ```
-Start Docker Desktop and wait until it shows the engine is running. In VS Code, use `File > Open Folder...`
-and pick the `personal_project` folder.
+Run the rest of the commands from this folder, in PowerShell on Windows or a terminal on Linux/macOS.
 
-### 3. Reopen the folder in the container
-VS Code finds `.devcontainer/devcontainer.json` and shows a popup: *Folder contains a Dev Container
-configuration file*. Click **Reopen in Container**. If you missed it, press `Ctrl Shift P` and run
-`Dev Containers: Reopen in Container`.
-
-The first time, Docker builds the image from `.devcontainer/Dockerfile`. That takes several minutes because
-it compiles the third party libraries; click *show log* in the notification to watch it. Later opens reuse
-the image and take seconds. You are in the container when the bottom left corner of VS Code says
-`Dev Container: personal_project`.
+### 3. Start the container
+Start Docker Desktop and wait until it shows the engine is running. Then
+```bash
+docker compose up -d --build
+```
+Docker reads `compose.yaml`, builds the image from `Dockerfile`, and starts a container from it in the
+background. The first build takes several minutes because it compiles the third party libraries. After
+that the image is reused, and the same command takes seconds.
 
 ### 4. Build, run, and plot
-Open a terminal with `Terminal > New Terminal`. It is a Linux shell inside the container, in the repo folder.
+Open a shell in the container:
+```bash
+docker compose exec dev bash
+```
+You are now in a Linux shell in `/workspace`, which is your repo folder. Build and run the sim, then plot it:
 ```bash
 ./build_all_and_run.sh
 python projects/attitude_filter/post_processing/plot_all_results.py
 ```
 The results are in `projects/attitude_filter/results/` and the figures in
-`projects/attitude_filter/post_processing/figures/`.
+`projects/attitude_filter/post_processing/figures/`, so you can open them on your machine. `exit` leaves
+the shell; the container keeps running until you stop it.
+
+### 5. Stop the container
+```bash
+docker compose down
+```
+This removes the container but keeps the image and your build, so the next `docker compose up -d --build`
+takes seconds and `./build_updated_and_run.sh` only rebuilds what changed.
 
 ### How the container fits together
-- **Image**: a read-only Linux install built from `.devcontainer/Dockerfile`. It is built the first time you
-  open the container and reused after that
-- **Container**: a running copy of the image. Anything changed inside it is lost when it is rebuilt, except
-  in the two places below
-- **Repo folder**: your clone, mounted at `/workspaces/personal_project`. It is the same folder, not a copy,
-  so edits, results, and figures show up both inside and outside the container
-- **`build/`**: kept in the Docker volume `personal-project-build`, so the container's builds survive
-  rebuilds and never mix with files on your machine
+- **Image**: a read-only Linux install built from `Dockerfile`. Docker caches each step, so a rebuild only
+  reruns the steps from the first one whose input changed. `--build` checks for changes on every `up`
+- **Container**: a running copy of the image, the `dev` service in `compose.yaml`. Anything changed inside
+  it is lost when it is removed, except in the two places below. To keep a tool, add it to the Dockerfile
+- **Repo folder**: your clone, mounted at `/workspace`. It is the same folder, not a copy: the container
+  builds the edits you make on your machine, and what the container writes shows up on your machine
+- **`build/`**: kept in a Docker volume named after the folder, e.g. `personal_project_build`, so builds
+  survive `docker compose down` and never mix with files on your machine
 
-`Dev Containers: Reopen Folder Locally` goes back to your machine and stops the container. Nothing in the
-repo or in `build/` is lost.
+### Docker commands
+| Command                                             | What it does                                                   |
+|-----------------------------------------------------|----------------------------------------------------------------|
+| `docker compose up -d --build`                      | Build the image if it changed and start the container          |
+| `docker compose exec dev bash`                      | Open a shell in the container. Open as many as you like        |
+| `docker compose exec dev ./tests/run_unit_tests.sh` | Run one command in the container without opening a shell       |
+| `docker compose ps`                                 | Show this folder's container and whether it is running         |
+| `docker compose down`                               | Stop and remove the container. The image and `build/` stay     |
+| `docker compose down -v`                            | Also delete the `build/` volume, so the next build starts over |
+| `docker system df`                                  | Disk used by images, containers, volumes, and the build cache  |
+| `docker builder prune`                              | Delete the build cache, so the next image build starts over    |
 
-Run `Dev Containers: Rebuild Container` after a change to `.devcontainer/`, `requirements.txt`,
-`cmake/dependency_versions.cmake`, or `cmake/dependencies/`. Docker reuses every step of the Dockerfile
-before the first one whose input changed, so only the later steps run again. A tool installed by hand inside
-the container is gone after a rebuild; to keep it, add it to the Dockerfile.
-
-### Without VS Code
-The same image works from any terminal. From the repo folder in PowerShell or a Linux/macOS shell:
-```bash
-docker build -t personal-project-dev -f .devcontainer/Dockerfile .
-docker run -it --rm -v "${PWD}:/workspaces/personal_project" -v personal-project-build:/workspaces/personal_project/build -w /workspaces/personal_project personal-project-dev bash
-```
-`docker build` makes an image named `personal-project-dev` from the Dockerfile. `docker run` starts a
-container from it with the repo and the build volume mounted, and opens a bash shell in the repo folder.
-`exit` leaves the shell; `--rm` then deletes the container, but not the image or the volume. In Git Bash,
-put `MSYS_NO_PATHCONV=1` in front of `docker run` and use `$(pwd -W)` instead of `${PWD}`.
-
-### Useful Docker commands
-| Command                                   | What it does                                                           |
-|-------------------------------------------|------------------------------------------------------------------------|
-| `docker images`                           | List the images                                                        |
-| `docker ps`                               | List the running containers                                            |
-| `docker volume ls`                        | List the volumes. `personal-project-build` is the container's `build/` |
-| `docker system df`                        | Disk used by images, containers, volumes, and the build cache          |
-| `docker volume rm personal-project-build` | Delete the container's `build/`. The next build makes a new one        |
-| `docker builder prune`                    | Delete the build cache, so the next image build starts from scratch    |
+### Docker Desktop
+Everything the commands make also shows up in Docker Desktop:
+- **Containers**: a group named after the folder holds the `dev` container. Click the container for its
+  logs, its mounts, and an **Exec** tab that opens a shell inside it
+- **Images**: the image, named after the folder (e.g. `personal_project-dev`), and its size
+- **Volumes**: the `build/` volume and the files in it
+- **Builds**: every image build with its full log
 
 ## Everyday commands
+Run these in the container's shell:
+
 | Command                       | What it does                                         |
 |-------------------------------|------------------------------------------------------|
 | `./build_all_and_run.sh`      | Configure, rebuild all of the sim code, run the sim  |

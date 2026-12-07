@@ -1,6 +1,6 @@
 # Builds the pinned third party libraries as static libraries and installs them into
 # CMAKE_INSTALL_PREFIX. The main build runs this once on its first configure (into .deps/),
-# and the dev container's Dockerfile runs it while the image is built (into /opt/deps)
+# and the Dockerfile runs it while the image is built (into /opt/deps)
 cmake_minimum_required(VERSION 3.26 FATAL_ERROR) # HDF5 2.3 needs 3.26
 
 project(sim_dependencies LANGUAGES C CXX)

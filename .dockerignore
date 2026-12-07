@@ -1,4 +1,4 @@
-# The dev container image only needs these; everything else stays out of the build context
+# The image only needs these; everything else stays out of the build context
 *
 !requirements.txt
 !cmake/

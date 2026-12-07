@@ -1,7 +1,7 @@
 {
   "name": "personal_project",
   "build": {
-    "dockerfile": "Dockerfile",
+    "dockerfile": "../Dockerfile",
     "context": ".."
   },
   // The container builds into its own volume, so its build/ never mixes with a native Windows build/
