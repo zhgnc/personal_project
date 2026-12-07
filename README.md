@@ -36,7 +36,7 @@ docker run -it --name sim -v "${PWD}:/workspace" -v sim_build:/workspace/build -
 In Command Prompt, use `%cd%` instead of `${PWD}`. Your terminal is now a Linux shell inside the container,
 in `/workspace`, which is your repo folder. Build and run the sim, then plot it:
 ```bash
-./build_all_and_run.sh
+./bash_scripts/build_all_and_run.sh
 python projects/attitude_filter/post_processing/plot_all_results.py
 ```
 The results are in `projects/attitude_filter/results/` and the figures in
@@ -83,12 +83,12 @@ on each container that opens a shell in it.
 ## Everyday commands
 Run these in the container's shell:
 
-| Command                       | What it does                                         |
-|-------------------------------|------------------------------------------------------|
-| `./build_all_and_run.sh`      | Configure, rebuild all of the sim code, run the sim  |
-| `./build_updated_and_run.sh`  | Rebuild only what changed, run the sim               |
-| `./run.sh`                    | Run the last build                                   |
-| `./tests/run_unit_tests.sh`   | Build and run the unit tests                         |
+| Command                                   | What it does                                        |
+|-------------------------------------------|-----------------------------------------------------|
+| `./bash_scripts/build_all_and_run.sh`     | Configure, rebuild all of the sim code, run the sim |
+| `./bash_scripts/build_updated_and_run.sh` | Rebuild only what changed, run the sim              |
+| `./bash_scripts/run.sh`                   | Run the last build                                  |
+| `./tests/run_unit_tests.sh`               | Build and run the unit tests                        |
 
 The scripts wrap the presets in `CMakePresets.json`, which also work directly:
 ```bash
