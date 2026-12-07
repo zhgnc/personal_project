@@ -48,47 +48,35 @@ inline std::string stop_type_to_string(StopType type) {
     }
 }
 
+using EndSimFunction = std::function<void(StopType, StopReason, const std::string&)>;
+
+// Each app gets its own, built once per run
 class SimControl {
 public:
-    struct AccessibleSimData {
-        double   current_sim_time_sec;
-        double   sim_dt_sec;
-        double   sim_rate_hz;
-        uint64_t sim_step_count;
-    };
+    SimControl() = default;
 
-    SimControl(
-        const AccessibleSimData& sim_data_ref,
-        std::function<void(StopType, StopReason, const std::string&)> end_sim_func,
-        Logger& logger_ref
-    )
-    : sim_data(sim_data_ref),
-      end_sim_callback(end_sim_func),
-      wrapped_logger(logger_ref)
-    {}
-
-    const AccessibleSimData& public_sim_data() const{
-        return sim_data;
-    };
+    SimControl(const std::string& app_name, const EndSimFunction& end_sim_func, Logger& logger_ref) {
+        group_path       = "/" + app_name;
+        end_sim_callback = end_sim_func;
+        wrapped_logger   = &logger_ref;
+    }
 
     void end_sim(const StopType& type, const StopReason& reason = StopReason::NotSpecified, const std::string& message = "") {
         end_sim_callback(type, reason, message);
     };
 
     template <typename T>
-    void write_attribute(const std::string& group_path, const std::string& attribute_name, const T& value) {
+    void write_attribute(const std::string& attribute_name, const T& value) {
         // Creates the group on first use, since the recorder gives no group to an app at
         // tlm_level off. After a group is created `add_group()` reopens the existing group
-        wrapped_logger.add_group(group_path);
-        wrapped_logger.write_attribute(group_path, attribute_name, value);
+        wrapped_logger->add_group(group_path);
+        wrapped_logger->write_attribute(group_path, attribute_name, value);
     };
 
-protected:
-    friend class SimDataLogger; // Needs `_to_string` functions for logging
-
-    const AccessibleSimData& sim_data;
-    std::function<void(StopType, StopReason, const std::string&)> end_sim_callback;
-    Logger& wrapped_logger;
+private:
+    std::string group_path;
+    EndSimFunction end_sim_callback;
+    Logger* wrapped_logger = nullptr;
 };
 
 #endif

@@ -70,8 +70,12 @@ SimConfigValues AppRunner::sim_config_values(uint64_t run_number) const {
     return values;
 }
 
+void AppRunner::attach_control(const EndSimFunction& end_sim_func, Logger& logger) {
+    sim_ctrl = SimControl(app->name(), end_sim_func, logger);
+}
+
 // Inputs are copied in first, so the app starts from what the apps before it set up
-void AppRunner::initialize_app(SimControl& sim_ctrl) {
+void AppRunner::initialize_app() {
     sim_port->app_step_count = step_count;
     io_registry->copy_data(*io_plan);
     app->initialize(sim_ctrl); // User defined code
@@ -111,7 +115,7 @@ void AppRunner::attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& 
     sim_port    = &port;
 }
 
-void AppRunner::check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl) {
+void AppRunner::check_step(const uint64_t& sim_time_usec) {
     bool time_to_step = sim_time_usec % app_dt_usec == 0;
 
     if (time_to_step == false) {
@@ -123,4 +127,8 @@ void AppRunner::check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl) 
     app->step(sim_ctrl); // User defined code
     io_registry->time_stamp_outputs(*io_plan, sim_time_usec);
     step_count++;
+}
+
+void AppRunner::teardown_app() {
+    app->teardown(sim_ctrl); // User defined code
 }

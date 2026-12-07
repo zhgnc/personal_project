@@ -17,7 +17,6 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     io_connection_count    = config_data.io_connection_count;
 
     stop_time_usec         = static_cast<uint64_t>(stop_time_sec * sec2usec);
-    sim_dt_sec             = 1.0 / sim_rate_hz;
     sim_dt_usec            = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
     stop_type              = StopType::NoStop;
     stop_reason            = StopReason::ReachedConfiguredStopTime;
@@ -86,10 +85,6 @@ void SimSingleRun::setup() {
                                                   sim_rate_hz,
                                                   sim_port.sim_step_count);
 
-    // TODO: Refactor sim_ctrl
-    update_accessible_sim_data();
-    SimControl sim_ctrl = make_ctrl();
-
     for (std::size_t i = 0; i < app_count; i++) {
         app_runners[i].configure_app(initial_seed, run_number);
     }
@@ -98,8 +93,11 @@ void SimSingleRun::setup() {
 
     Recorder::configure(*logger, *io_registry, tlm_settings);
 
+    EndSimFunction end_sim_function = [this](StopType type, StopReason reason, const std::string& message) { end_sim(type, reason, message); };
+
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].initialize_app(sim_ctrl);
+        app_runners[i].attach_control(end_sim_function, *logger);
+        app_runners[i].initialize_app();
     }
 
     computer_start_time = std::chrono::high_resolution_clock::now();
@@ -135,11 +133,8 @@ void SimSingleRun::setup_io() {
 
 
 void SimSingleRun::step() {
-    update_accessible_sim_data();
-    SimControl sim_ctrl = make_ctrl();
-
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].check_step(sim_port.sim_elapsed_time_usec, sim_ctrl);
+        app_runners[i].check_step(sim_port.sim_elapsed_time_usec);
 
         if (stop_type == StopType::AfterApp) {
             return;
@@ -156,11 +151,8 @@ void SimSingleRun::step() {
 
 
 void SimSingleRun::teardown() {
-    update_accessible_sim_data();
-    SimControl sim_ctrl = make_ctrl();
-
     for (std::size_t i = 0; i < app_count; i++) {
-        apps[i]->teardown(sim_ctrl); // User defined code
+        app_runners[i].teardown_app();
     }
 
     computer_stop_time       = std::chrono::high_resolution_clock::now();
@@ -184,16 +176,6 @@ void SimSingleRun::teardown() {
     sim_data_logger.reset();
 }
 
-
-SimControl SimSingleRun::make_ctrl() {
-    return SimControl(accessible_sim_data,
-                      [this](StopType t, StopReason r, const std::string& m) { end_sim(t, r, m); },
-                      *logger);
-}
-
-void SimSingleRun::update_accessible_sim_data() {
-    accessible_sim_data = SimControl::AccessibleSimData{sim_port.sim_elapsed_time_sec, sim_dt_sec, sim_rate_hz, sim_port.sim_step_count};
-}
 
 void SimSingleRun::end_sim(const StopType& type, const StopReason& reason, const std::string& message) {
     if (stop_type != StopType::NoStop) { 

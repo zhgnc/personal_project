@@ -18,9 +18,11 @@ public:
     void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
     void check_config();
     void configure_app(uint64_t initial_seed, uint64_t run_number);
-    void initialize_app(SimControl& sim_ctrl);
+    void attach_control(const EndSimFunction& end_sim_func, Logger& logger);
+    void initialize_app();
     void attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& port);
-    void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);
+    void check_step(const uint64_t& sim_time_usec);
+    void teardown_app();
 
 private:
     SimConfigValues sim_config_values(uint64_t run_number) const;
@@ -38,6 +40,7 @@ private:
     const AppIoInfo* io_plan = nullptr;
     SimPort* sim_port        = nullptr;
     uint64_t step_count      = 0;
+    SimControl sim_ctrl;
 
     static constexpr double sec2usec = 1e6;
 };

@@ -56,7 +56,7 @@ public:
 
     // Post processing needs this to compare the estimates to the gyro truth
     void initialize(SimControl& sim_ctrl) override {
-        sim_ctrl.write_attribute("/" + name(), "q_body_to_gyro", af.config.q_body_to_gyro);
+        sim_ctrl.write_attribute("q_body_to_gyro", af.config.q_body_to_gyro);
     }
 
     void step(SimControl&) override {
@@ -65,9 +65,7 @@ public:
         af.run();
     }
 
-    void teardown(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void teardown(SimControl&) override {}
 
 private:
     AttitudeFilter af;

@@ -41,17 +41,13 @@ public:
         io.tlm_debug("seed",                    gyro.outputs.seed);
     }
 
-    void initialize(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void initialize(SimControl&) override {}
 
     void step(SimControl&) override {
         gyro.run();
     }
 
-    void teardown(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void teardown(SimControl&) override {}
 
 private:
     GyroModel gyro;

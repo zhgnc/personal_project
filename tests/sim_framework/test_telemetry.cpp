@@ -37,10 +37,10 @@ public:
     int steps          = 0;
     void configure_model(ConfigDeclarations&) override {}
     void initialize(SimControl& sim_ctrl) override {
-        sim_ctrl.write_attribute("/pub", "gain", 2.5);
-        sim_ctrl.write_attribute("/pub", "offset", 7.0);
-        sim_ctrl.write_attribute("/pub", "units_scale", 1.0);
-        sim_ctrl.write_attribute("/pub", "units_scale", 3.0);
+        sim_ctrl.write_attribute("gain", 2.5);
+        sim_ctrl.write_attribute("offset", 7.0);
+        sim_ctrl.write_attribute("units_scale", 1.0);
+        sim_ctrl.write_attribute("units_scale", 3.0);
     }
     void declare_io(IoDeclarations& io) override {
         io.tlm("value", value);

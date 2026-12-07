@@ -46,9 +46,7 @@ public:
         io.tlm_debug("rot_vec_attitude", rot_vec_attitude);
     }
 
-    void initialize(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void initialize(SimControl&) override {}
 
     void step(SimControl&) override {
         body_rates(0) = x_axis_amplitude_rps * sin((2*M_PI/x_axis_period_s) * t + x_axis_shift_rad);
@@ -59,9 +57,7 @@ public:
         q_attitude       = to_quat(rot_vec_attitude).normalize();
     }
 
-    void teardown(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void teardown(SimControl&) override {}
 
 private:
     double t;
