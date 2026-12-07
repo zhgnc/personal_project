@@ -34,6 +34,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
+        io.sub("sim_elapsed_time_sec",         af.inputs.current_time_sec);
         io.sub("meas_delta_thetas",            meas_delta_thetas);
         io.sub("gyro_meas_valid",              af.inputs.gyro_meas_valid);
         io.sub("gyro_meas_time",               af.inputs.gyro_meas_time);
@@ -58,9 +59,8 @@ public:
         sim_ctrl.write_attribute("/" + name(), "q_body_to_gyro", af.config.q_body_to_gyro);
     }
 
-    void step(SimControl& sim_ctrl) override {
+    void step(SimControl&) override {
         af.inputs.meas_delta_thetas = meas_delta_thetas;
-        af.inputs.current_time_sec  = sim_ctrl.public_sim_data().current_sim_time_sec;
 
         af.run();
     }

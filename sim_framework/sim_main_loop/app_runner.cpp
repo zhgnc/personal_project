@@ -61,6 +61,7 @@ void AppRunner::configure_app(uint64_t initial_seed, uint64_t run_number) {
 
 // Inputs are copied in first, so the app starts from what the apps before it set up
 void AppRunner::initialize_app(SimControl& sim_ctrl) {
+    sim_port->app_step_count = step_count;
     io_registry->copy_data(*io_plan);
     app->initialize(sim_ctrl); // User defined code
 }
@@ -93,9 +94,10 @@ void AppRunner::throw_if_rate_does_not_fit(const std::string& dependent_label,
     }
 }
 
-void AppRunner::attach_io(IoRegistry& registry, const AppIoInfo& plan) {
+void AppRunner::attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& port) {
     io_registry = &registry;
     io_plan     = &plan;
+    sim_port    = &port;
 }
 
 void AppRunner::check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl) {
@@ -105,7 +107,9 @@ void AppRunner::check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl) 
         return;
     }
 
+    sim_port->app_step_count = step_count;
     io_registry->copy_data(*io_plan);
     app->step(sim_ctrl); // User defined code
     io_registry->time_stamp_outputs(*io_plan, sim_time_usec);
+    step_count++;
 }

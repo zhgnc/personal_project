@@ -34,6 +34,9 @@ public:
     }
 
     void declare_io(IoDeclarations& io) override {
+        // Inputs
+        io.sub("sim_elapsed_time_sec", t);
+
         // Outputs
         io.tlm("q_j2000_to_body_true", q_attitude);
         io.tlm("body_rates",           body_rates);
@@ -46,7 +49,6 @@ public:
     }
 
     void step(SimControl& sim_ctrl) override {
-        t  = sim_ctrl.public_sim_data().current_sim_time_sec;
         dt = sim_ctrl.public_sim_data().sim_dt_sec;
 
         body_rates(0) = x_axis_amplitude_rps * sin((2*M_PI/x_axis_period_s) * t + x_axis_shift_rad);

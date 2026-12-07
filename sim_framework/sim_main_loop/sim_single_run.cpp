@@ -19,13 +19,14 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     stop_time_usec         = static_cast<uint64_t>(stop_time_sec * sec2usec);
     sim_dt_sec             = 1.0 / sim_rate_hz;
     sim_dt_usec            = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
-    current_sim_time_sec   = start_time_sec;
-    current_sim_time_usec  = static_cast<uint64_t>(start_time_sec * sec2usec);
-    sim_step_count         = 0;
     stop_type              = StopType::NoStop;
     stop_reason            = StopReason::ReachedConfiguredStopTime;
     stop_message           = "None Provided";
     actual_stop_time_sec   = stop_time_sec;
+
+    sim_port.sim_elapsed_time_sec  = start_time_sec;
+    sim_port.sim_elapsed_time_usec = static_cast<uint64_t>(start_time_sec * sec2usec);
+    sim_port.sim_step_count        = 0;
     
     for (std::size_t i = 0; i < app_count; i++) {
         apps[i]         = std::move(config_data.apps[i]);
@@ -41,7 +42,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
 SimRunStats SimSingleRun::run() {
     setup();
 
-    while (current_sim_time_usec <= stop_time_usec && stop_type == StopType::NoStop) {
+    while (sim_port.sim_elapsed_time_usec <= stop_time_usec && stop_type == StopType::NoStop) {
         step();
     }
 
@@ -80,10 +81,10 @@ void SimSingleRun::setup() {
 
     sim_data_logger = std::make_unique<SimDataLogger>(*logger);
 
-    sim_data_logger->configure_file_with_sim_data(current_sim_time_sec,
-                                                  current_sim_time_usec,
+    sim_data_logger->configure_file_with_sim_data(sim_port.sim_elapsed_time_sec,
+                                                  sim_port.sim_elapsed_time_usec,
                                                   sim_rate_hz,
-                                                  sim_step_count);
+                                                  sim_port.sim_step_count);
 
     // TODO: Refactor sim_ctrl
     update_accessible_sim_data();
@@ -116,6 +117,8 @@ void SimSingleRun::setup_io() {
         apps[i]->declare_io(io); // User defined code
     }
 
+    sim_port.declare(*io_registry);
+
     for (std::size_t i = 0; i < io_connection_count; i++) {
         const IoConfigSpec& spec = io_connections[i];
 
@@ -125,7 +128,7 @@ void SimSingleRun::setup_io() {
     io_registry->resolve_and_validate();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].attach_io(*io_registry, io_registry->plan_for(apps[i]->name()));
+        app_runners[i].attach_io(*io_registry, io_registry->plan_for(apps[i]->name()), sim_port);
     }
 }
 
@@ -136,18 +139,18 @@ void SimSingleRun::step() {
     SimControl sim_ctrl = make_ctrl();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].check_step(current_sim_time_usec, sim_ctrl);
+        app_runners[i].check_step(sim_port.sim_elapsed_time_usec, sim_ctrl);
 
         if (stop_type == StopType::AfterApp) {
             return;
         }
     }
 
-    logger->log_data(current_sim_time_usec);
+    logger->log_data(sim_port.sim_elapsed_time_usec);
 
-    current_sim_time_usec += sim_dt_usec;
-    current_sim_time_sec   = current_sim_time_usec / sec2usec;
-    sim_step_count         = sim_step_count + 1;
+    sim_port.sim_elapsed_time_usec += sim_dt_usec;
+    sim_port.sim_elapsed_time_sec   = sim_port.sim_elapsed_time_usec / sec2usec;
+    sim_port.sim_step_count         = sim_port.sim_step_count + 1;
 }
 
 
@@ -189,7 +192,7 @@ SimControl SimSingleRun::make_ctrl() {
 }
 
 void SimSingleRun::update_accessible_sim_data() {
-    accessible_sim_data = SimControl::AccessibleSimData{current_sim_time_sec, sim_dt_sec, sim_rate_hz, sim_step_count};
+    accessible_sim_data = SimControl::AccessibleSimData{sim_port.sim_elapsed_time_sec, sim_dt_sec, sim_rate_hz, sim_port.sim_step_count};
 }
 
 void SimSingleRun::end_sim(const StopType& type, const StopReason& reason, const std::string& message) {
@@ -200,7 +203,7 @@ void SimSingleRun::end_sim(const StopType& type, const StopReason& reason, const
     stop_type            = type;
     stop_reason          = reason;
     stop_message         = message;
-    actual_stop_time_sec = current_sim_time_sec;
+    actual_stop_time_sec = sim_port.sim_elapsed_time_sec;
     
     print_stop_diagnostics(type, reason, message);
 }

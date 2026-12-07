@@ -57,6 +57,7 @@ private:
     bool extract_tlm_level(const YAML::Node& entry, std::size_t line, AppTlmLevel& level_out);
     bool extract_config_file(const YAML::Node& entry, std::size_t line, std::string& config_file_out);
     std::string resolve_config_path(const std::string& config_path) const;
+    bool check_name_not_reserved(const AppManifestEntry& app);
     bool check_name_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app);
     bool check_priority_not_already_used(const AppManifest& app_manifest, const AppManifestEntry& app);
 

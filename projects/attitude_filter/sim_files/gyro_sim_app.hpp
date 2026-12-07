@@ -26,6 +26,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
+        io.sub("sim_elapsed_time_sec", gyro.inputs.current_time_sec);
         io.sub("q_j2000_to_body_true", gyro.inputs.q_j2000_to_body_true);
 
         // Outputs
@@ -44,9 +45,7 @@ public:
         (void)sim_ctrl; // Tells compiler that I know this variable is unused
     }
 
-    void step(SimControl& sim_ctrl) override {
-        gyro.inputs.current_time_sec = sim_ctrl.public_sim_data().current_sim_time_sec;
-
+    void step(SimControl&) override {
         gyro.run();
     }
 

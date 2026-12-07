@@ -1,5 +1,7 @@
 #include "app_manifest.hpp"
 
+#include "../sim_main_loop/sim_port.hpp"
+
 AppManifestParser::AppManifestParser(const std::string& path_to_manifest) {
     yaml_utilities = YamlParserUtilities("[APP MANIFEST]", "App manifest", path_to_manifest);
 }
@@ -60,10 +62,11 @@ AppManifest AppManifestParser::read_apps(const YAML::Node& apps) {
             continue;
         }
 
+        bool name_is_allowed = check_name_not_reserved(app);
         bool name_is_new     = check_name_not_already_used(app_manifest, app);
         bool priority_is_new = check_priority_not_already_used(app_manifest, app);
 
-        if (name_is_new == false || priority_is_new == false) {
+        if (name_is_allowed == false || name_is_new == false || priority_is_new == false) {
             continue;
         }
 
@@ -201,6 +204,19 @@ std::string AppManifestParser::resolve_config_path(const std::string& config_pat
     std::filesystem::path config_file_path   = manifest_directory / written_path;
 
     return config_file_path.generic_string();
+}
+
+// `sim` is the built-in app that publishes the sim's own values (sim_port.hpp)
+bool AppManifestParser::check_name_not_reserved(const AppManifestEntry& app) {
+    bool name_is_reserved = app.instance_name == SimPort::app_name;
+
+    if (name_is_reserved == true) {
+        yaml_utilities.record_error(yaml_utilities.line_label(app.line) + "App name '" + app.instance_name +
+                                    "' is reserved for the sim's own values (input_mapping `from_app_name: sim`)");
+        return false;
+    }
+
+    return true;
 }
 
 // Connections address ports as app_name.port_name, so app names must be unique

@@ -212,6 +212,9 @@ void SimManager::validate_apps() {
         app_prototypes[i].prototype->declare_io(io); // User defined code
     }
 
+    SimPort validation_sim_port;
+    validation_sim_port.declare(*validation_registry);
+
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];
 

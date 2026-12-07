@@ -11,6 +11,7 @@
 
 #include "sim_control.hpp"
 #include "app_runner.hpp"
+#include "sim_port.hpp"
 #include "sim_structs.hpp"
 #include "../sim_config.hpp"
 #include "../telemetry/sim_data_logger.hpp"
@@ -71,9 +72,7 @@ private:
     uint64_t initial_seed;
 
     // Runtime data
-    uint64_t current_sim_time_usec;
-    double current_sim_time_sec;
-    uint64_t sim_step_count;
+    SimPort sim_port;
     SimControl::AccessibleSimData accessible_sim_data;
 
     double actual_stop_time_sec;

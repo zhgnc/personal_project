@@ -8,6 +8,7 @@
 #include <string>
 
 #include "../apps/sim_app_base.hpp"
+#include "sim_port.hpp"
 
 class AppRunner {
 public:
@@ -18,7 +19,7 @@ public:
     void check_config();
     void configure_app(uint64_t initial_seed, uint64_t run_number);
     void initialize_app(SimControl& sim_ctrl);
-    void attach_io(IoRegistry& registry, const AppIoInfo& plan);
+    void attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& port);
     void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);
 
 private:
@@ -33,6 +34,8 @@ private:
     uint64_t app_dt_usec     = 0;
     IoRegistry* io_registry  = nullptr;
     const AppIoInfo* io_plan = nullptr;
+    SimPort* sim_port        = nullptr;
+    uint64_t step_count      = 0;
 
     static constexpr double sec2usec = 1e6;
 };
