@@ -18,7 +18,8 @@ install Git and Docker Desktop, and you keep editing the code on your machine wi
 git clone https://github.com/zhgnc/personal_project.git
 cd personal_project
 ```
-Run the rest of the commands from this folder, in PowerShell on Windows or a terminal on Linux/macOS.
+Run the rest of the commands from this folder: on Windows in PowerShell or Command Prompt, on Linux/macOS
+in any terminal. MSYS2's terminal can't see Windows programs like Docker by default.
 
 ### 3. Start the container
 Start Docker Desktop and wait until it shows the engine is running. Then
