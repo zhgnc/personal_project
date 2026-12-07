@@ -1,5 +1,0 @@
-# Commits git blame skips. GitHub uses this file automatically; locally, run once per clone:
-#   git config blame.ignoreRevsFile .git-blame-ignore-revs
-
-# Convert the 35 files stored with CRLF to LF
-5cdd6eedcd8f5250ea5131556278612b18cc9b4a
