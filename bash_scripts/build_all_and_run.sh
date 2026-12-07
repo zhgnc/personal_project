@@ -7,8 +7,9 @@ set -euo pipefail
 info()    { echo -e "\e[1;4;32m$*\e[0m"; }   # Green, bold, underlined
 error()   { echo -e "\e[1;4;31m$*\e[0m"; }   # Red, bold, underlined
 
-# Get the absolute path to the script directory
-ROOT_DIR=$(pwd)
+# The repo root is the folder above this script, so it works from any folder
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
 
 # The `default` preset in CMakePresets.json builds into build/default
 BUILD_DIR="$ROOT_DIR/build/default"
