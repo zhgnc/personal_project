@@ -29,7 +29,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     
     for (std::size_t i = 0; i < app_count; i++) {
         apps[i]         = std::move(config_data.apps[i]);
-        app_runners[i]  = AppRunner(*apps[i]);
+        app_runners[i]  = AppRunner(*apps[i], config_data.tlm_settings[i].execution_rate_hz);
         tlm_settings[i] = config_data.tlm_settings[i];
     }
 

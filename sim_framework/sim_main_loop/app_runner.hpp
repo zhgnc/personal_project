@@ -13,7 +13,7 @@
 class AppRunner {
 public:
     AppRunner() = default; 
-    explicit AppRunner(SimAppBase& app_to_run);
+    AppRunner(SimAppBase& app_to_run, double execution_rate_hz);
 
     void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
     void check_config();
@@ -35,6 +35,8 @@ private:
                                     uint64_t driving_dt_usec) const;
 
     SimAppBase* app          = nullptr;
+    double app_rate_hz       = 0.0;
+    double app_dt_sec        = 0.0;
     uint64_t app_dt_usec     = 0;
     IoRegistry* io_registry  = nullptr;
     const AppIoInfo* io_plan = nullptr;

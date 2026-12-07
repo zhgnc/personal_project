@@ -3,13 +3,14 @@
 #include <sstream>
 #include <stdexcept>
 
-AppRunner::AppRunner(SimAppBase& app_to_run) {
+AppRunner::AppRunner(SimAppBase& app_to_run, double execution_rate_hz) {
     app         = &app_to_run;
-    app_dt_usec = static_cast<uint64_t>(sec2usec * app_to_run.dt_sec());
+    app_rate_hz = execution_rate_hz;
+    app_dt_sec  = 1.0 / execution_rate_hz;
+    app_dt_usec = static_cast<uint64_t>(sec2usec * app_dt_sec);
 }
 
 void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const {
-    double app_rate_hz   = 1.0 / app->dt_sec();
     uint64_t sim_dt_usec = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
 
     throw_if_rate_does_not_fit("execution_rate_hz", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
@@ -63,8 +64,8 @@ void AppRunner::configure_app(uint64_t initial_seed, uint64_t run_number) {
 SimConfigValues AppRunner::sim_config_values(uint64_t run_number) const {
     SimConfigValues values;
 
-    values.app_rate_hz = app->rate_hz();
-    values.app_dt_sec  = app->dt_sec();
+    values.app_rate_hz = app_rate_hz;
+    values.app_dt_sec  = app_dt_sec;
     values.run_number  = run_number;
 
     return values;
