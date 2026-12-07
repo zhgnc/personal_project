@@ -11,6 +11,8 @@ public:
     using SimAppBase::SimAppBase;
 
     void configure_model(ConfigDeclarations& config) override {
+        config.map("dt_sec", dt);
+
         config.map("initial_quaternion", q_attitude);
 
         q_attitude       = q_attitude.normalize();
@@ -48,9 +50,7 @@ public:
         (void)sim_ctrl; // Tells compiler that I know this variable is unused
     }
 
-    void step(SimControl& sim_ctrl) override {
-        dt = sim_ctrl.public_sim_data().sim_dt_sec;
-
+    void step(SimControl&) override {
         body_rates(0) = x_axis_amplitude_rps * sin((2*M_PI/x_axis_period_s) * t + x_axis_shift_rad);
         body_rates(1) = y_axis_amplitude_rps * sin((2*M_PI/y_axis_period_s) * t + y_axis_shift_rad);
         body_rates(2) = z_axis_amplitude_rps * sin((2*M_PI/z_axis_period_s) * t + z_axis_shift_rad);

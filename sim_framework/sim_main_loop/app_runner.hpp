@@ -23,6 +23,8 @@ public:
     void check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl);
 
 private:
+    SimConfigValues sim_config_values(uint64_t run_number) const;
+
     void throw_if_rate_does_not_fit(const std::string& dependent_label,
                                     double dependent_rate_hz,
                                     uint64_t dependent_dt_usec,

@@ -28,7 +28,7 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 // Runs configure_model() on the prototype before the threads start, so every config
 // problem is reported up front
 void AppRunner::check_config() {
-    AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
+    AppConfigReader config_reader(app->name(), app->config_file(), nullptr, sim_config_values(0));
     ConfigDeclarations config(config_reader, 0, 0, app->priority());
 
     // A bad value is recorded rather than thrown so the whole file is reported at once,
@@ -53,10 +53,21 @@ void AppRunner::configure_app(uint64_t initial_seed, uint64_t run_number) {
     uint64_t dispersion_seed = RandomStream::app_seed(initial_seed, run_number, app->priority(), 0);
 
     RandomStream dispersion_stream(dispersion_seed);
-    AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream);
+    AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream, sim_config_values(run_number));
     ConfigDeclarations config(config_reader, initial_seed, run_number, app->priority());
 
     app->configure_model(config); // User defined code
+}
+
+// What an app_config value can name, e.g. `dt_sec: sim.app_dt_sec`. The run number is 0 during the check
+SimConfigValues AppRunner::sim_config_values(uint64_t run_number) const {
+    SimConfigValues values;
+
+    values.app_rate_hz = app->rate_hz();
+    values.app_dt_sec  = app->dt_sec();
+    values.run_number  = run_number;
+
+    return values;
 }
 
 // Inputs are copied in first, so the app starts from what the apps before it set up

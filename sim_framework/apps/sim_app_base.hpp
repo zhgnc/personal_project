@@ -49,12 +49,14 @@ public:
     // Getters for class variables
     const std::string& name() const { return app_name; }
     int priority() const { return app_priority; }
+    double rate_hz() const { return app_rate_hz; }
     double dt_sec() const { return app_dt_sec; }
     const std::string& config_file() const { return config_path; }
 
 private:
     std::string config_path;
     int app_priority;
+    double app_rate_hz;
     double app_dt_sec;
     std::string app_name;
 };

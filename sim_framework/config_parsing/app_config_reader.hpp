@@ -9,6 +9,10 @@
 //   turn_on_bias_rps: { dispersion: gaussian, mean: 0.0, std: 0.00175, limit_sigma: 3.0 }
 //   misalignment_rad: { dispersion: gaussian, mean: 0.0, std: 0.001 }   (no limit_sigma: not cut off)
 //
+// A number can also name one of the sim's constants in SimConfigValues:
+//
+//   dt_sec: sim.app_dt_sec
+//
 // The member's type sets the shape and element type. Each dispersion field is one
 // number for every element or a list matching that shape. Every problem in the
 // section is reported at once with its line.
@@ -37,6 +41,12 @@ struct ValueShape {
 
 using ElementValues = std::array<double, SimConfig::max_config_value_elements>;
 
+struct SimConfigValues {
+    double   app_rate_hz = 0.0;
+    double   app_dt_sec  = 0.0;
+    uint64_t run_number  = 0;
+};
+
 enum class FieldRule {
     NotNegative,
     Positive,
@@ -47,7 +57,8 @@ class AppConfigReader {
 public:
     // `dispersion_stream` is nullptr during the check before the threads start.
     // A dispersed value is then its placeholder: the mean, midpoint, median, ...
-    AppConfigReader(const std::string& app_name, const std::string& path_to_config, RandomStream* stream);
+    AppConfigReader(const std::string& app_name, const std::string& path_to_config, RandomStream* stream,
+                    const SimConfigValues& sim_config_values);
 
     void read(const std::string& key, bool& value);
     void read(const std::string& key, std::string& value);
@@ -74,6 +85,8 @@ public:
 
 private:
     bool read_numbers(const std::string& key, const ValueShape& shape, ElementValues& values_out);
+    bool read_sim_value(const std::string& reference, std::size_t line, const std::string& key, const ValueShape& shape,
+                        ElementValues& values_out);
     bool read_number_list(const YAML::Node& node, std::size_t line, const std::string& label, const ValueShape& shape,
                           bool one_number_for_all, bool whole_numbers, ElementValues& values_out);
     bool read_number(const YAML::Node& node, std::size_t line, const std::string& label, bool whole_number,
@@ -112,6 +125,7 @@ private:
     YamlParserUtilities yaml_utilities;
     YAML::Node app_config;
     RandomStream* dispersion_stream = nullptr;
+    SimConfigValues sim_values;
 
     std::array<std::string, SimConfig::max_app_config_key_number> read_keys;
     std::size_t read_key_count = 0;
