@@ -6,30 +6,18 @@ set -euo pipefail
 
 info()    { echo -e "\e[1;4;32m$*\e[0m"; }   # Green, bold, underlined
 error()   { echo -e "\e[1;4;31m$*\e[0m"; }   # Red, bold, underlined
-warning() { echo -e "\e[1;33m$*\e[0m"; }     # Yellow, bold (optional)
 
 # Get the absolute path to the script directory
 ROOT_DIR=$(pwd)
 
-# Set build directory relative to project root
-BUILD_DIR="$ROOT_DIR/build"
+# The `default` preset in CMakePresets.json builds into build/default
+BUILD_DIR="$ROOT_DIR/build/default"
 
-# Create build directory if it does not exist 
-mkdir -p "$BUILD_DIR"
-echo "Using build directory: $BUILD_DIR"
+# The first configure also builds the pinned third party libraries into .deps/
+cmake --preset default
 
-# Clear configured files if they exist to improve build safety
-if [ -f "$BUILD_DIR/CMakeCache.txt" ]; then
-  echo "Build directory configured. Cleaning..."
-  cmake --build "$BUILD_DIR" --target clean
-else
-  warning "No build configuration found. Skipping clean."
-fi
-
-# Generates make files and compiles project
-cmake -G "Unix Makefiles" -S "$ROOT_DIR" -B "$BUILD_DIR" -DENABLE_TESTING=OFF
-
-if cmake --build "$BUILD_DIR"; then
+# Recompiles all of the sim code from scratch. The third party libraries in .deps/ are not rebuilt
+if cmake --build --preset default --clean-first; then
   info "Build Success!!!"
 else
   error "Build Failed ❌"
@@ -38,7 +26,7 @@ fi
 
 # Run the executable and check its exit status
 echo && echo
-EXECUTABLE="$BUILD_DIR/MyCode.exe"
+EXECUTABLE="$BUILD_DIR/MyCode"
 
 if [ ! -f "$EXECUTABLE" ]; then
   error "Executable Not Found. Cannot Run ❌"

@@ -4,6 +4,16 @@
 /build/*
 !/build/.gitkeep
 
+################################################
+# Pinned third party libraries, built on demand #
+################################################
+/.deps/
+
+#######################################
+# Personal CMake presets (not shared) #
+#######################################
+CMakeUserPresets.json
+
 #############################################################
 # Ignore results/figures contents but keep the directories  #
 # themselves in the repo via their .gitkeep files           #

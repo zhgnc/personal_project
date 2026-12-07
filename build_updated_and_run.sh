@@ -10,18 +10,14 @@ error()   { echo -e "\e[1;4;31m$*\e[0m"; }   # Red, bold, underlined
 # Get the absolute path to the script directory
 ROOT_DIR=$(pwd)
 
-# Set build directory relative to project root
-BUILD_DIR="$ROOT_DIR/build"
+# The `default` preset in CMakePresets.json builds into build/default
+BUILD_DIR="$ROOT_DIR/build/default"
 
-# Create build directory if it does not exist 
-mkdir -p "$BUILD_DIR"
-echo "Using build directory: $BUILD_DIR"
+# The first configure also builds the pinned third party libraries into .deps/
+cmake --preset default
 
-# Generates make files and compiles project
-cmake -G "Unix Makefiles" -S "$ROOT_DIR" -B "$BUILD_DIR" -DENABLE_TESTING=OFF
-
-# Recompiles only the files whose code or headers changed since the last build, on every core
-if cmake --build "$BUILD_DIR" --parallel "$(nproc)"; then
+# Recompiles only the files whose code or headers changed since the last build
+if cmake --build --preset default; then
   info "Build Success!!!"
 else
   error "Build Failed ❌"
@@ -30,7 +26,7 @@ fi
 
 # Run the executable and check its exit status
 echo && echo
-EXECUTABLE="$BUILD_DIR/MyCode.exe"
+EXECUTABLE="$BUILD_DIR/MyCode"
 
 if [ ! -f "$EXECUTABLE" ]; then
   error "Executable Not Found. Cannot Run ❌"
