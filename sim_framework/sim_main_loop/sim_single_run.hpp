@@ -58,6 +58,7 @@ private:
     std::string base_logging_file_name;
 
     double start_time_sec;
+    uint64_t start_time_usec;
     double stop_time_sec;
     uint64_t stop_time_usec;
     double sim_rate_hz;

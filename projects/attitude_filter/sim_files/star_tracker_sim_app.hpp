@@ -28,7 +28,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
-        io.sub("sim_elapsed_time_sec", star_tracker.inputs.current_time_sec);
+        io.sub("sim_time_sec",         star_tracker.inputs.current_time_sec);
         io.sub("q_j2000_to_body_true", star_tracker.inputs.q_j2000_to_body_true);
         io.sub("body_rates_true_rps",  star_tracker.inputs.body_rates_true_rps);
 

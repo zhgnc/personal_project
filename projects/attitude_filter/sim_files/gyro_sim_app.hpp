@@ -26,7 +26,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
-        io.sub("sim_elapsed_time_sec", gyro.inputs.current_time_sec);
+        io.sub("sim_time_sec",         gyro.inputs.current_time_sec);
         io.sub("q_j2000_to_body_true", gyro.inputs.q_j2000_to_body_true);
 
         // Outputs

@@ -16,6 +16,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     app_count              = config_data.app_count;
     io_connection_count    = config_data.io_connection_count;
 
+    start_time_usec        = static_cast<uint64_t>(start_time_sec * sec2usec);
     stop_time_usec         = static_cast<uint64_t>(stop_time_sec * sec2usec);
     sim_dt_usec            = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
     stop_type              = StopType::NoStop;
@@ -23,9 +24,10 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     stop_message           = "None Provided";
     actual_stop_time_sec   = stop_time_sec;
 
-    sim_port.sim_elapsed_time_sec  = start_time_sec;
-    sim_port.sim_elapsed_time_usec = static_cast<uint64_t>(start_time_sec * sec2usec);
-    sim_port.sim_step_count        = 0;
+    sim_port.sim_time_sec         = start_time_sec;
+    sim_port.sim_time_usec        = start_time_usec;
+    sim_port.sim_elapsed_time_sec = 0.0;
+    sim_port.sim_step_count       = 0;
     
     for (std::size_t i = 0; i < app_count; i++) {
         apps[i]         = std::move(config_data.apps[i]);
@@ -41,7 +43,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
 SimRunStats SimSingleRun::run() {
     setup();
 
-    while (sim_port.sim_elapsed_time_usec <= stop_time_usec && stop_type == StopType::NoStop) {
+    while (sim_port.sim_time_usec <= stop_time_usec && stop_type == StopType::NoStop) {
         step();
     }
 
@@ -80,8 +82,8 @@ void SimSingleRun::setup() {
 
     sim_data_logger = std::make_unique<SimDataLogger>(*logger);
 
-    sim_data_logger->configure_file_with_sim_data(sim_port.sim_elapsed_time_sec,
-                                                  sim_port.sim_elapsed_time_usec,
+    sim_data_logger->configure_file_with_sim_data(sim_port.sim_time_sec,
+                                                  sim_port.sim_time_usec,
                                                   sim_rate_hz,
                                                   sim_port.sim_step_count);
 
@@ -134,18 +136,19 @@ void SimSingleRun::setup_io() {
 
 void SimSingleRun::step() {
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].check_step(sim_port.sim_elapsed_time_usec);
+        app_runners[i].check_step(sim_port.sim_time_usec);
 
         if (stop_type == StopType::AfterApp) {
             return;
         }
     }
 
-    logger->log_data(sim_port.sim_elapsed_time_usec);
+    logger->log_data(sim_port.sim_time_usec);
 
-    sim_port.sim_elapsed_time_usec += sim_dt_usec;
-    sim_port.sim_elapsed_time_sec   = sim_port.sim_elapsed_time_usec / sec2usec;
-    sim_port.sim_step_count         = sim_port.sim_step_count + 1;
+    sim_port.sim_time_usec        += sim_dt_usec;
+    sim_port.sim_time_sec          = sim_port.sim_time_usec / sec2usec;
+    sim_port.sim_elapsed_time_sec  = (sim_port.sim_time_usec - start_time_usec) / sec2usec;
+    sim_port.sim_step_count        = sim_port.sim_step_count + 1;
 }
 
 
@@ -185,7 +188,7 @@ void SimSingleRun::end_sim(const StopType& type, const StopReason& reason, const
     stop_type            = type;
     stop_reason          = reason;
     stop_message         = message;
-    actual_stop_time_sec = sim_port.sim_elapsed_time_sec;
+    actual_stop_time_sec = sim_port.sim_time_sec;
     
     print_stop_diagnostics(type, reason, message);
 }

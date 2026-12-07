@@ -37,7 +37,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
-        io.sub("sim_elapsed_time_sec", t);
+        io.sub("sim_time_sec", t);
 
         // Outputs
         io.tlm("q_j2000_to_body_true", q_attitude);

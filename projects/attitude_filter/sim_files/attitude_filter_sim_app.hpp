@@ -34,7 +34,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
-        io.sub("sim_elapsed_time_sec",         af.inputs.current_time_sec);
+        io.sub("sim_time_sec",                 af.inputs.current_time_sec);
         io.sub("meas_delta_thetas",            meas_delta_thetas);
         io.sub("gyro_meas_valid",              af.inputs.gyro_meas_valid);
         io.sub("gyro_meas_time",               af.inputs.gyro_meas_time);

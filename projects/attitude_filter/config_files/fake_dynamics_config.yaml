@@ -1,6 +1,6 @@
 # Subscribed inputs, one line each
 input_mapping:
-  - { input_port_name: sim_elapsed_time_sec, from_app_name: sim, from_port_name: sim_elapsed_time_sec }
+  - { input_port_name: sim_time_sec, from_app_name: sim, from_port_name: sim_time_sec }
 
 # Values read in configure_model()
 app_config:
