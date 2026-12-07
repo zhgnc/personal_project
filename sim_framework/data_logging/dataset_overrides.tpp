@@ -3,7 +3,7 @@
 
 #include "../../sim_framework/data_logging/dataset_overrides.hpp"
 #include "../../sim_framework/data_logging/hdf5_mutex.hpp"
-#include "../../external/hdf5/include/H5Cpp.h"
+#include <H5Cpp.h>
 #include "../../math//math.hpp"
 
 #include <iostream>

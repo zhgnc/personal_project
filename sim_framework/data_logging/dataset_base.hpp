@@ -1,7 +1,7 @@
 #ifndef DATA_LOGGING_BASE_HPP
 #define DATA_LOGGING_BASE_HPP
 
-#include "../../external/hdf5/include/H5Cpp.h"
+#include <H5Cpp.h>
 
 #include <memory>
 #include <string>

@@ -3,8 +3,8 @@
 
 #include <mutex>
 
-// The vendored HDF5 library (and its C++ wrapper) is built without thread-safety support
-// (see external/hdf5/lib/libhdf5.settings: `Threadsafety: OFF`), so every call into the
+// The pinned HDF5 library (and its C++ wrapper) is built without thread-safety support
+// (see .deps/install/lib/libhdf5.settings: `Threadsafety: OFF`), so every call into the
 // H5:: API must be serialized through this single process-wide lock, even though each
 // sim thread owns its own Logger/H5::H5File. Shared by Logger and DatasetOverrides.
 // A recursive_mutex is used because locked functions call each other on the same thread

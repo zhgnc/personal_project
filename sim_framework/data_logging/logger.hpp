@@ -7,7 +7,7 @@
 #include "../../sim_framework/data_logging/hdf5_to_cpp_type_mapping.hpp"
 #include "../../sim_framework/data_logging/logger_config.hpp"
 #include "../../math//math.hpp"
-#include "../../external/hdf5/include/H5Cpp.h"
+#include <H5Cpp.h>
 
 #include "yaml-cpp/yaml.h"
 
