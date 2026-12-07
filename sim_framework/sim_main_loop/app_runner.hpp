@@ -18,7 +18,7 @@ public:
     void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
     void check_config();
     void configure_app(uint64_t initial_seed, uint64_t run_number);
-    void attach_control(const EndSimFunction& end_sim_func, Logger& logger);
+    void create_sim_control(const EndSimFunction& end_sim_func, Logger& logger);
     void initialize_app();
     void attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& port);
     void check_step(const uint64_t& sim_time_usec);

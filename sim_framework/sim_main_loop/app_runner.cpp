@@ -71,7 +71,7 @@ SimConfigValues AppRunner::sim_config_values(uint64_t run_number) const {
     return values;
 }
 
-void AppRunner::attach_control(const EndSimFunction& end_sim_func, Logger& logger) {
+void AppRunner::create_sim_control(const EndSimFunction& end_sim_func, Logger& logger) {
     sim_ctrl = SimControl(app->name(), end_sim_func, logger);
 }
 

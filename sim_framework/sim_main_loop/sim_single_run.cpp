@@ -98,7 +98,7 @@ void SimSingleRun::setup() {
     EndSimFunction end_sim_function = [this](StopType type, StopReason reason, const std::string& message) { end_sim(type, reason, message); };
 
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].attach_control(end_sim_function, *logger);
+        app_runners[i].create_sim_control(end_sim_function, *logger);
         app_runners[i].initialize_app();
     }
 
