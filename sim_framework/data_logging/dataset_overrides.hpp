@@ -2,7 +2,7 @@
 #define DATASET_OVERRIDES_HPP
 
 #include "../../sim_framework/data_logging/dataset_base.hpp"
-#include "../../external/hdf5/include/H5Cpp.h"
+#include <H5Cpp.h>
 #include "../../math//math.hpp"
 #include "../../sim_framework/data_logging/cpp_to_hdf5_type_mapping.hpp"
 

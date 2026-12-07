@@ -1,7 +1,7 @@
 #ifndef CPP_TO_HDF5_TYPE_MAPPING_HPP
 #define CPP_TO_HDF5_TYPE_MAPPING_HPP
 
-#include "../../external/hdf5/include/H5Cpp.h"
+#include <H5Cpp.h>
 #include "../../math//math.hpp"
 
 #include <cstdint>

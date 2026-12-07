@@ -56,7 +56,7 @@ inline quat<double> toMyQuat(const Eigen::Quaternion<double>& q) {
 TEST(transformsTest, QuatToRotationAndTransformationMatrix) {
     std::mt19937 rng(0);
     std::uniform_real_distribution<double> dist(-1.0, 1.0);
-    int number_of_tests = 100; 
+    std::size_t number_of_tests = 100; 
 
     for (std::size_t i = 0; i < number_of_tests; i++) {
         Eigen::Quaternion<double> q_eigen(dist(rng), dist(rng), dist(rng), dist(rng));
@@ -94,7 +94,7 @@ inline matrix<double, 3,3> eigenMatoMyMat(Eigen::Matrix3d dcm_in) {
 TEST(transformsTest, RotationMatrixtoQuat) {
     std::mt19937 rng(0);
     std::uniform_real_distribution<double> angle_dist(-3.14, 3.14);
-    int number_of_tests = 100;
+    std::size_t number_of_tests = 100;
 
     for (std::size_t i = 0; i < number_of_tests; i++) { 
         double roll  = angle_dist(rng);
@@ -178,7 +178,7 @@ TEST(transformsTest, RotationVectorToQuaternion) {
     std::mt19937 rng(0);
     std::uniform_real_distribution<double> random_axis(-1.0, 1.0);
     std::uniform_real_distribution<double> random_angle(-3.14, 3.14);
-    int number_of_tests = 100;
+    std::size_t number_of_tests = 100;
 
     for (std::size_t i = 0; i < number_of_tests; i++) {
         Eigen::Vector3d axis(random_axis(rng), random_axis(rng), random_axis(rng));
@@ -209,7 +209,7 @@ TEST(transformsTest, RotationVectorToQuaternion) {
 TEST(transformsTest, QuaternionToRotationVector) {
     std::mt19937 rng(0);
     std::uniform_real_distribution<double> dist(-1.0, 1.0);
-    int number_of_tests = 100;
+    std::size_t number_of_tests = 100;
 
     for (std::size_t i = 0; i < number_of_tests; i++) {
         Eigen::Quaterniond q_eigen(dist(rng), dist(rng), dist(rng), dist(rng));

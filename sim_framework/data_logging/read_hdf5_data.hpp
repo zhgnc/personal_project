@@ -1,7 +1,7 @@
 #ifndef READ_HDF5_DATA_HPP
 #define READ_HDF5_DATA_HPP
 
-#include "../../external/hdf5/include/H5Cpp.h"
+#include <H5Cpp.h>
 #include "../../sim_framework/data_logging/cpp_to_hdf5_type_mapping.hpp"
 
 #include <filesystem>
