@@ -1,0 +1,24 @@
+{
+  "name": "personal_project",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
+  // The container builds into its own volume, so its build/ never mixes with a native Windows build/
+  "mounts": [
+    "source=personal-project-build,target=${containerWorkspaceFolder}/build,type=volume"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cmake-tools",
+        "ms-python.python",
+        "EditorConfig.EditorConfig"
+      ],
+      "settings": {
+        "cmake.useCMakePresets": "always"
+      }
+    }
+  }
+}
