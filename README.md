@@ -4,36 +4,11 @@ other custom infastructure.
 
 ## Quick start: the attitude filter sim
 The attitude filter sim is the example project. It runs 10 Monte Carlo runs and writes one HDF5 file per
-run to `projects/attitude_filter/results/`. Build it natively on Windows with MSYS2 or in the dev
-container; both use the same CMake presets and scripts.
+run to `projects/attitude_filter/results/`. It builds in the dev container, which has the pinned
+compiler, CMake, Python packages, and third party libraries already installed.
 
-### Option 1: Windows with MSYS2
-1. Install [VS Code](https://code.visualstudio.com/download) and [MSYS2](https://www.msys2.org/)
-2. In an MSYS2 terminal, install the build tools
-    ```bash
-    pacman -Syu
-    pacman -S --needed gcc cmake ninja ccache git
-    ```
-3. Make MSYS2 the default VS Code terminal: `Ctrl Shift P`, search for
-   `Preferences: Open User Settings (JSON)`, and add
-    ```json
-    "terminal.integrated.profiles.windows": {
-        "MSYS2": {
-            "path": "C:\\msys64\\usr\\bin\\bash.exe",
-            "args": ["--login", "-i"]
-        }
-    },
-    "terminal.integrated.defaultProfile.windows": "MSYS2"
-    ```
-4. Clone the repo, open it in VS Code, and in a new terminal run
-    ```bash
-    ./build_all_and_run.sh
-    ```
-    The first configure downloads and builds the pinned third party libraries (HDF5, yaml-cpp,
-    GoogleTest, Eigen) into `.deps/`. That takes a few minutes once; later builds skip it.
-
-### Option 2: Dev container
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and the VS Code
+1. Install [VS Code](https://code.visualstudio.com/download),
+   [Docker Desktop](https://www.docker.com/products/docker-desktop/), and the VS Code
    [Dev Containers](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) extension
 2. Open the repo in VS Code and run `Dev Containers: Reopen in Container` from `Ctrl Shift P`. The first
    image build takes several minutes because it compiles the third party libraries
@@ -41,9 +16,9 @@ container; both use the same CMake presets and scripts.
 
 ### Plot the results
 ```bash
-python -m pip install -r requirements.txt   # Once. The dev container already has them
 python projects/attitude_filter/post_processing/plot_all_results.py
 ```
+The figures are saved to `projects/attitude_filter/post_processing/figures/`.
 
 ## Everyday commands
 | Command                       | What it does                                         |
