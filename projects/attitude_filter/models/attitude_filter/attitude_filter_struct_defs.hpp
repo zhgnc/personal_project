@@ -7,7 +7,7 @@ struct AttitudeFilterInputs {
     quat<double> q_j2000_to_star_tracker_meas;
     bool star_tracker_meas_valid = false;
     double star_tracker_meas_time = 0.0;
-    rot_vec<double> meas_delta_thetas;
+    vector<double, 3> meas_delta_thetas;
     bool gyro_meas_valid = false;
     double gyro_meas_time = 0.0;
     double current_time_sec = 0.0;

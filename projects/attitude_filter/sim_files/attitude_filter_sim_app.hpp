@@ -35,7 +35,7 @@ public:
     void declare_io(IoDeclarations& io) override {
         // Inputs
         io.sub("sim_time_sec",                 af.inputs.current_time_sec);
-        io.sub("meas_delta_thetas",            meas_delta_thetas);
+        io.sub("meas_delta_thetas",            af.inputs.meas_delta_thetas);
         io.sub("gyro_meas_valid",              af.inputs.gyro_meas_valid);
         io.sub("gyro_meas_time",               af.inputs.gyro_meas_time);
         io.sub("q_j2000_to_star_tracker_meas", af.inputs.q_j2000_to_star_tracker_meas);
@@ -60,8 +60,6 @@ public:
     }
 
     void step(SimControl&) override {
-        af.inputs.meas_delta_thetas = meas_delta_thetas;
-
         af.run();
     }
 
@@ -69,9 +67,6 @@ public:
 
 private:
     AttitudeFilter af;
-
-    // The gyro publishes vector<double, 3> and the filter takes rot_vec<double>, so step() converts it
-    vector<double, 3> meas_delta_thetas;
 };
 
 #endif
