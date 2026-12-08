@@ -140,7 +140,7 @@ void SimManager::display_sorted_app_info() {
   for (std::size_t i = 0; i < app_count; i++) {
     std::cout << "App Name: " << app_prototypes[i].prototype->name()
               << " | Priority: " << app_prototypes[i].prototype->priority()
-              << " | Time Step (s): " << app_prototypes[i].prototype->dt_sec() << '\n';
+              << " | Time Step (s): " << 1.0 / app_prototypes[i].tlm.execution_rate_hz << '\n';
   }
 
   std::cout << "\n";
@@ -156,7 +156,7 @@ void SimManager::load_app_config_files() {
 
         add_app_connections(app_connections);
 
-        AppRunner(app).check_config();
+        AppRunner(app, app_prototypes[i].tlm.execution_rate_hz).check_config();
     }
 }
 
@@ -200,7 +200,7 @@ void SimManager::check_connections_against_disabled_apps() const {
 // every worker thread
 void SimManager::validate_apps() {
     for (std::size_t i = 0; i < app_count; i++) {
-        AppRunner(*app_prototypes[i].prototype).check_rates(sim_rate_hz, app_prototypes[i].tlm);
+        AppRunner(*app_prototypes[i].prototype, app_prototypes[i].tlm.execution_rate_hz).check_rates(sim_rate_hz, app_prototypes[i].tlm);
     }
 
     std::unique_ptr<IoRegistry> validation_registry = std::make_unique<IoRegistry>();
@@ -211,6 +211,9 @@ void SimManager::validate_apps() {
         IoDeclarations io(*validation_registry);
         app_prototypes[i].prototype->declare_io(io); // User defined code
     }
+
+    SimPort validation_sim_port;
+    validation_sim_port.declare(*validation_registry);
 
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];

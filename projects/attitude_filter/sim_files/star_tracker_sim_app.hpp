@@ -21,6 +21,7 @@ public:
         config.map("manual_outage_start_sec",  model_config.manual_outage_start_sec);
         config.map("manual_outage_stop_sec",   model_config.manual_outage_stop_sec);
         config.map("outages_enabled",          model_config.outages_enabled);
+        
         model_config.random_seed = config.get_seed(1);
 
         star_tracker = StarTrackerModel(model_config);
@@ -28,6 +29,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
+        io.sub("sim_time_sec",         star_tracker.inputs.current_time_sec);
         io.sub("q_j2000_to_body_true", star_tracker.inputs.q_j2000_to_body_true);
         io.sub("body_rates_true_rps",  star_tracker.inputs.body_rates_true_rps);
 
@@ -40,19 +42,13 @@ public:
         io.tlm_debug("seed",                  star_tracker.outputs.seed);
     }
 
-    void initialize(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void initialize(SimControl&) override {}
 
-    void step(SimControl& sim_ctrl) override {
-        star_tracker.inputs.current_time_sec = sim_ctrl.public_sim_data().current_sim_time_sec;
-
+    void step(SimControl&) override {
         star_tracker.run();
     }
 
-    void teardown(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void teardown(SimControl&) override {}
 
 private:
     StarTrackerModel star_tracker;

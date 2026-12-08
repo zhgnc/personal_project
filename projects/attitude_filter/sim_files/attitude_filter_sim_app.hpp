@@ -34,7 +34,8 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
-        io.sub("meas_delta_thetas",            meas_delta_thetas);
+        io.sub("sim_time_sec",                 af.inputs.current_time_sec);
+        io.sub("meas_delta_thetas",            af.inputs.meas_delta_thetas);
         io.sub("gyro_meas_valid",              af.inputs.gyro_meas_valid);
         io.sub("gyro_meas_time",               af.inputs.gyro_meas_time);
         io.sub("q_j2000_to_star_tracker_meas", af.inputs.q_j2000_to_star_tracker_meas);
@@ -55,25 +56,17 @@ public:
 
     // Post processing needs this to compare the estimates to the gyro truth
     void initialize(SimControl& sim_ctrl) override {
-        sim_ctrl.write_attribute("/" + name(), "q_body_to_gyro", af.config.q_body_to_gyro);
+        sim_ctrl.write_attribute("q_body_to_gyro", af.config.q_body_to_gyro);
     }
 
-    void step(SimControl& sim_ctrl) override {
-        af.inputs.meas_delta_thetas = meas_delta_thetas;
-        af.inputs.current_time_sec  = sim_ctrl.public_sim_data().current_sim_time_sec;
-
+    void step(SimControl&) override {
         af.run();
     }
 
-    void teardown(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void teardown(SimControl&) override {}
 
 private:
     AttitudeFilter af;
-
-    // The gyro publishes vector<double, 3> and the filter takes rot_vec<double>, so step() converts it
-    vector<double, 3> meas_delta_thetas;
 };
 
 #endif

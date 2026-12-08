@@ -1,5 +1,6 @@
 # Subscribed inputs, one line each
 input_mapping:
+  - { input_port_name: sim_time_sec,         from_app_name: sim,               from_port_name: sim_time_sec }
   - { input_port_name: q_j2000_to_body_true, from_app_name: fake_dynamics_app, from_port_name: q_j2000_to_body_true }
 
 # Values read in configure_model(). Dispersed values are drawn again every run

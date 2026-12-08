@@ -19,6 +19,7 @@ public:
         config.map("misalignments_rad",         model_config.misalignments_rad);
         config.map("scale_factors",             model_config.scale_factors);
         config.map("q_body_to_gyro",            model_config.q_body_to_gyro);
+        
         model_config.random_seed = config.get_seed(1);
 
         gyro = GyroModel(model_config);
@@ -26,6 +27,7 @@ public:
 
     void declare_io(IoDeclarations& io) override {
         // Inputs
+        io.sub("sim_time_sec",         gyro.inputs.current_time_sec);
         io.sub("q_j2000_to_body_true", gyro.inputs.q_j2000_to_body_true);
 
         // Outputs
@@ -40,19 +42,13 @@ public:
         io.tlm_debug("seed",                    gyro.outputs.seed);
     }
 
-    void initialize(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void initialize(SimControl&) override {}
 
-    void step(SimControl& sim_ctrl) override {
-        gyro.inputs.current_time_sec = sim_ctrl.public_sim_data().current_sim_time_sec;
-
+    void step(SimControl&) override {
         gyro.run();
     }
 
-    void teardown(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void teardown(SimControl&) override {}
 
 private:
     GyroModel gyro;

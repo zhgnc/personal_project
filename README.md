@@ -1,119 +1,59 @@
 ## Description
-This codebase for personal project development and includes a custom math library, app scheduler, and 
-other custom infastructure.
+A C++ 23 modular simulation framework for closed loop engineering design and analysis of dynamic systems and algorithms. Each model and algorithm is its own app that runs in the sim. The framework handles all configuration, app execution, data passing, HDF5 logging, multithreading, and Monte Carlo capabilities to minimize user written boilerplate code. YAML files are used for simulation and app configuration. These YAML files control all aspects of the sim, how each app runs, what config data an app receives, and how telemetry is wired between apps.
 
-## Quick start: the attitude filter sim
-The attitude filter sim is the example project. It runs 10 Monte Carlo runs and writes one HDF5 file per
-run to `projects/attitude_filter/results/`. It builds and runs in a Docker container: a Linux environment
-with the pinned compiler, CMake, Python packages, and third party libraries already installed. You only
-install Git and Docker Desktop, and you keep editing the code on your machine with any editor.
+The simulation uses Docker to ensure a consistent development environment across users. The simulation framework provides an easy to use templated math library that was validated against Eigen and is custom built to work with the sim's configuration, data passing, and logging capabilities.
 
-### 1. Install the tools (once)
-1. [Git](https://git-scm.com/downloads)
-2. [Docker Desktop](https://www.docker.com/products/docker-desktop/). On Windows, keep the WSL 2 option. If
-   Docker Desktop says WSL needs to be installed or updated, run `wsl --install` or `wsl --update` and restart
+## Quick start
+To run an example project, `projects/attitude_filter/`, execute the following commands. If you want to view the Dockerfile before building, information is located here [docker/Dockerfile](docker/Dockerfile) and [docker/README.md](docker/README.md). Then to view the simulation config before executing the sim, it is located here: `projects/attitude_filter/config_files/sim_config.yaml`.
 
-### 2. Clone the repo
-```bash
-git clone https://github.com/zhgnc/personal_project.git
-cd personal_project
-```
-Run the rest of the commands from this folder: on Windows in PowerShell or Command Prompt, on Linux/macOS
-in any terminal. MSYS2's terminal can't see Windows programs like Docker by default.
+1. Install [Git](https://git-scm.com/downloads) and [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+   - On Windows, make sure WSL 2 is installed for Docker `wsl --install`
+   - Close and reopen all terminals after all installations
+   - After reloading terminal, verify `git`, `docker`, and `wsl` (Windows only) installations using `git --version`, `docker --version`, and `wsl --version`
+   - `--version` commands will fail if the software is installed but not on the path
 
-### 3. Build the image
-Start Docker Desktop and wait until it shows the engine is running. Then
-```bash
-docker build -t sim -f docker/Dockerfile .
-```
-This builds an image named `sim` from `docker/Dockerfile`. The first build takes several minutes because it
-compiles the third party libraries.
+2. Clone the repo: `git clone git@github.com:zhgnc/personal_project.git`
+   - After cloning navigate into repository: `cd personal_project`
+   - Cloning over SSH needs a key on your GitHub account. See [Connecting to GitHub with SSH](https://docs.github.com/en/authentication/connecting-to-github-with-ssh) to create a new key
 
-### 4. Create the container and open it
-```bash
-docker run -it --name sim -v "${PWD}:/workspace" -v sim_build:/workspace/build -w /workspace sim bash
-```
-In Command Prompt, use `%cd%` instead of `${PWD}`. Your terminal is now a Linux shell inside the container,
-in `/workspace`, which is your repo folder. Build and run the sim, then plot it:
-```bash
-./bash_scripts/build_all_and_run.sh
-python projects/attitude_filter/post_processing/plot_all_results.py
-```
-The results are in `projects/attitude_filter/results/` and the figures in
-`projects/attitude_filter/post_processing/figures/`, so you can open them on your machine.
+3. Start Docker Desktop
+   - Should see `Engine running` in the bottom left hand corner of the GUI next to the whale icon
+   - If it says `Resource saver mode` instead of `Engine running`, click the play button
 
-### 5. Close it and open it again
-`exit` leaves the shell and stops the container. The container and your build are kept, so later you open
-the same container with
-```bash
-docker start -ai sim
-```
+4. Build the image and start the container
+   - Run `docker compose up -d --build` in terminal
+     - If it fails, Docker Desktop isn't open or isn't in `Engine running` mode (assuming installation was verified earlier)
+   - The first build takes several minutes because it compiles the third party libraries but afterwards should take seconds
 
-### What the pieces are
-- **Image** `sim`: a read-only Linux install built from `docker/Dockerfile`
-- **Container** `sim`: your copy of the image, made once by `docker run` and reopened by `docker start`.
-  Anything installed in it by hand is lost when it is deleted; to keep a tool, add it to the Dockerfile
-- **Repo folder**: mounted at `/workspace` by the first `-v`. It is the same folder, not a copy, so the
-  container builds the edits you make on your machine, and what it writes shows up on your machine
-- **Volume** `sim_build`: holds `build/` (the second `-v`), so container builds never mix with a build on
-  your machine
+5. Open container in terminal
+   - Run `docker compose exec dev bash`
 
-### After a change to `docker/`, `cmake/dependency_versions.cmake`, or `cmake/dependencies/`
-Rebuild the image, delete the old container, and create a new one from the new image with step 4:
-```bash
-docker build -t sim -f docker/Dockerfile .
-docker rm sim
-```
-Docker caches each step of the Dockerfile, so only the steps from the first changed one run again.
+6. Build and run project code
+   - Run `./bash_scripts/build_all_and_run.sh` to compile and run code
+   - Run `python projects/attitude_filter/post_processing/plot_all_results.py` to generate plots
+   - The data from the sim is saved to HDF5 files in `projects/attitude_filter/results/` and the plots will be in `projects/attitude_filter/post_processing/figures/`
 
-### Docker commands
-| Command                      | What it does                                                        |
-|------------------------------|---------------------------------------------------------------------|
-| `docker ps -a`               | List the containers, running or stopped                             |
-| `docker exec -it sim bash`   | Open a second shell in the running container                        |
-| `docker images`              | List the images                                                     |
-| `docker volume ls`           | List the volumes                                                    |
-| `docker system df`           | Disk used by images, containers, volumes, and the build cache       |
-| `docker volume rm sim_build` | Delete the container's `build/`. The next build starts from scratch |
-| `docker builder prune`       | Delete the build cache, so the next image build starts from scratch |
+7. Close Docker after running sim
+   - Run `exit` to leave the Docker container
+   - Execute `docker compose down` to shut down container once you're out of it
+   - Your build is kept for next time and can be relaunched with `docker compose up -d --build` and reentered with `docker compose exec dev bash` like before
 
-Docker Desktop shows the same images, containers, and volumes, plus each build's log and an **Exec** tab
-on each container that opens a shell in it.
-
-## Everyday commands
+## Available bash scripts
 Run these in the container's shell:
 
 | Command                                   | What it does                                        |
 |-------------------------------------------|-----------------------------------------------------|
-| `./bash_scripts/build_all_and_run.sh`     | Configure, rebuild all of the sim code, run the sim |
-| `./bash_scripts/build_updated_and_run.sh` | Rebuild only what changed, run the sim              |
-| `./bash_scripts/run.sh`                   | Run the last build                                  |
+| `./bash_scripts/build_all_and_run.sh`     | Rebuild all of the sim code and run the sim         |
+| `./bash_scripts/build_updated_and_run.sh` | Rebuild code that changed and run the sim           |
+| `./bash_scripts/run.sh`                   | Rerun the last build                                |
 | `./tests/run_unit_tests.sh`               | Build and run the unit tests                        |
 
-The scripts wrap the presets in `CMakePresets.json`, which also work directly:
-```bash
-cmake --preset default            # Configure into build/default
-cmake --build --preset default    # Build MyCode and unit_tests
-ctest --preset default            # Run the unit tests
-```
-The `debug` preset is the same build without optimization (`-O0`) in `build/debug`.
+The scripts wrap the presets in `CMakePresets.json`. The `debug` preset is the same build without optimization, in `build/debug`. Below are also a few build options with their default values.
 
-## Build options
 | Option                   | Default | What it does                              |
 |--------------------------|---------|-------------------------------------------|
 | `SIM_OPTIMIZATION`       | `-O2`   | Optimization flag for the sim code        |
 | `SIM_WARNINGS_AS_ERRORS` | `ON`    | Treat compiler warnings as errors         |
 | `BUILD_TESTING`          | `ON`    | Build the unit tests                      |
 
-Override one with `-D`, e.g. `cmake --preset default -DSIM_OPTIMIZATION=-O3`. The value sticks in that
-build directory until you change it or delete the directory. For your own presets, create a
-`CMakeUserPresets.json` (git ignores it) that inherits from `default`:
-```json
-{
-    "version": 6,
-    "configurePresets": [
-        { "name": "fast", "inherits": "default", "cacheVariables": { "SIM_OPTIMIZATION": "-O3" } }
-    ]
-}
-```
-The third party library versions and their SHA256 checksums are pinned in `cmake/dependency_versions.cmake`.
+To override a build option for a single use, use the following command: `./bash_scripts/build_all_and_run.sh -DSIM_OPTIMIZATION=-O1`. Then to change a default build option for good, edit its value in `CMakePresets.json`.

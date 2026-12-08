@@ -11,6 +11,7 @@
 
 #include "sim_control.hpp"
 #include "app_runner.hpp"
+#include "sim_port.hpp"
 #include "sim_structs.hpp"
 #include "../sim_config.hpp"
 #include "../telemetry/sim_data_logger.hpp"
@@ -35,11 +36,9 @@ private:
     SimRunStats create_run_stats();
 
     void sim_teardown();
-    SimControl make_ctrl(); // TODO: Refactor SimControl
     void end_sim(const StopType& type, const StopReason& reason, const std::string& message);
     void print_stop_diagnostics(const StopType& type, const StopReason& reason, const std::string& message);
     void log_run_meta_data();
-    void update_accessible_sim_data();
 
     // Config data
     std::array<std::unique_ptr<SimAppBase>, SimConfig::max_app_number> apps;
@@ -59,10 +58,10 @@ private:
     std::string base_logging_file_name;
 
     double start_time_sec;
+    uint64_t start_time_usec;
     double stop_time_sec;
     uint64_t stop_time_usec;
     double sim_rate_hz;
-    double sim_dt_sec;
     uint64_t sim_dt_usec;
 
     std::size_t run_number;
@@ -71,10 +70,8 @@ private:
     uint64_t initial_seed;
 
     // Runtime data
-    uint64_t current_sim_time_usec;
-    double current_sim_time_sec;
-    uint64_t sim_step_count;
-    SimControl::AccessibleSimData accessible_sim_data;
+    uint64_t sim_time_usec;
+    SimPort sim_port;
 
     double actual_stop_time_sec;
     std::chrono::high_resolution_clock::time_point computer_start_time;

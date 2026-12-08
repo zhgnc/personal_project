@@ -11,6 +11,7 @@ public:
     using SimAppBase::SimAppBase;
 
     void configure_model(ConfigDeclarations& config) override {
+        config.map("dt_sec", dt);
         config.map("initial_quaternion", q_attitude);
 
         q_attitude       = q_attitude.normalize();
@@ -34,6 +35,9 @@ public:
     }
 
     void declare_io(IoDeclarations& io) override {
+        // Inputs
+        io.sub("sim_time_sec", t);
+
         // Outputs
         io.tlm("q_j2000_to_body_true", q_attitude);
         io.tlm("body_rates",           body_rates);
@@ -41,14 +45,9 @@ public:
         io.tlm_debug("rot_vec_attitude", rot_vec_attitude);
     }
 
-    void initialize(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void initialize(SimControl&) override {}
 
-    void step(SimControl& sim_ctrl) override {
-        t  = sim_ctrl.public_sim_data().current_sim_time_sec;
-        dt = sim_ctrl.public_sim_data().sim_dt_sec;
-
+    void step(SimControl&) override {
         body_rates(0) = x_axis_amplitude_rps * sin((2*M_PI/x_axis_period_s) * t + x_axis_shift_rad);
         body_rates(1) = y_axis_amplitude_rps * sin((2*M_PI/y_axis_period_s) * t + y_axis_shift_rad);
         body_rates(2) = z_axis_amplitude_rps * sin((2*M_PI/z_axis_period_s) * t + z_axis_shift_rad);
@@ -57,9 +56,7 @@ public:
         q_attitude       = to_quat(rot_vec_attitude).normalize();
     }
 
-    void teardown(SimControl& sim_ctrl) override {
-        (void)sim_ctrl; // Tells compiler that I know this variable is unused
-    }
+    void teardown(SimControl&) override {}
 
 private:
     double t;

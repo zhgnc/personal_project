@@ -15,7 +15,8 @@ cd "$ROOT_DIR"
 BUILD_DIR="$ROOT_DIR/build/default"
 
 # The first configure also builds the pinned third party libraries into .deps/
-cmake --preset default
+# Arguments go to CMake for this run only, e.g. -DSIM_OPTIMIZATION=-O1
+cmake --preset default "$@"
 
 # Recompiles all of the sim code from scratch. The third party libraries in .deps/ are not rebuilt
 if cmake --build --preset default --clean-first; then

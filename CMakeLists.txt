@@ -8,7 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # compile_commands.json, which editors rea
 
 option(BUILD_TESTING "Build the unit tests" ON)
 
-# Either can be overridden per build folder, e.g. -DSIM_OPTIMIZATION=-O1. The debug preset sets -O0
+# The presets reset these on every configure, so -DSIM_OPTIMIZATION=-O1 lasts one run. The debug preset sets -O0
 set(SIM_OPTIMIZATION "-O2" CACHE STRING "Optimization flag for the sim code")
 set_property(CACHE SIM_OPTIMIZATION PROPERTY STRINGS -O0 -Og -O1 -O2 -O3)
 option(SIM_WARNINGS_AS_ERRORS "Treat warnings in the sim code as errors" ON)

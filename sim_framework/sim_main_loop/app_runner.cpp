@@ -3,13 +3,14 @@
 #include <sstream>
 #include <stdexcept>
 
-AppRunner::AppRunner(SimAppBase& app_to_run) {
+AppRunner::AppRunner(SimAppBase& app_to_run, double execution_rate_hz) {
     app         = &app_to_run;
-    app_dt_usec = static_cast<uint64_t>(sec2usec * app_to_run.dt_sec());
+    app_rate_hz = execution_rate_hz;
+    app_dt_sec  = 1.0 / execution_rate_hz;
+    app_dt_usec = static_cast<uint64_t>(sec2usec * app_dt_sec);
 }
 
 void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const {
-    double app_rate_hz   = 1.0 / app->dt_sec();
     uint64_t sim_dt_usec = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
 
     throw_if_rate_does_not_fit("execution_rate_hz", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
@@ -28,7 +29,7 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
 // Runs configure_model() on the prototype before the threads start, so every config
 // problem is reported up front
 void AppRunner::check_config() {
-    AppConfigReader config_reader(app->name(), app->config_file(), nullptr);
+    AppConfigReader config_reader(app->name(), app->config_file(), nullptr, sim_config_values(0));
     ConfigDeclarations config(config_reader, 0, 0, app->priority());
 
     // A bad value is recorded rather than thrown so the whole file is reported at once,
@@ -53,14 +54,30 @@ void AppRunner::configure_app(uint64_t initial_seed, uint64_t run_number) {
     uint64_t dispersion_seed = RandomStream::app_seed(initial_seed, run_number, app->priority(), 0);
 
     RandomStream dispersion_stream(dispersion_seed);
-    AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream);
+    AppConfigReader config_reader(app->name(), app->config_file(), &dispersion_stream, sim_config_values(run_number));
     ConfigDeclarations config(config_reader, initial_seed, run_number, app->priority());
 
     app->configure_model(config); // User defined code
 }
 
+// What an app_config value can name, e.g. `dt_sec: sim.app_dt_sec`. The run number is 0 during the check
+SimConfigValues AppRunner::sim_config_values(uint64_t run_number) const {
+    SimConfigValues values;
+
+    values.app_rate_hz = app_rate_hz;
+    values.app_dt_sec  = app_dt_sec;
+    values.run_number  = run_number;
+
+    return values;
+}
+
+void AppRunner::create_sim_control(const EndSimFunction& end_sim_func, Logger& logger) {
+    sim_ctrl = SimControl(app->name(), end_sim_func, logger);
+}
+
 // Inputs are copied in first, so the app starts from what the apps before it set up
-void AppRunner::initialize_app(SimControl& sim_ctrl) {
+void AppRunner::initialize_app() {
+    sim_port->app_step_count = step_count;
     io_registry->copy_data(*io_plan);
     app->initialize(sim_ctrl); // User defined code
 }
@@ -93,19 +110,26 @@ void AppRunner::throw_if_rate_does_not_fit(const std::string& dependent_label,
     }
 }
 
-void AppRunner::attach_io(IoRegistry& registry, const AppIoInfo& plan) {
+void AppRunner::attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& port) {
     io_registry = &registry;
     io_plan     = &plan;
+    sim_port    = &port;
 }
 
-void AppRunner::check_step(const uint64_t& sim_time_usec, SimControl& sim_ctrl) {
+void AppRunner::check_step(const uint64_t& sim_time_usec) {
     bool time_to_step = sim_time_usec % app_dt_usec == 0;
 
     if (time_to_step == false) {
         return;
     }
 
+    sim_port->app_step_count = step_count;
     io_registry->copy_data(*io_plan);
     app->step(sim_ctrl); // User defined code
     io_registry->time_stamp_outputs(*io_plan, sim_time_usec);
+    step_count++;
+}
+
+void AppRunner::teardown_app() {
+    app->teardown(sim_ctrl); // User defined code
 }
