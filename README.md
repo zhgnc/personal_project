@@ -7,20 +7,22 @@ The simulation uses Docker to ensure a consistent development environment along 
 To run an example project, `projects/attitude_filter/`, execute the following commands. If you want to view the Dockerfile before building information is located here [docker/Dockerfile](docker/Dockerfile) and [docker/README.md](docker/README.md). Then to view the simulation config before executing the sim, it is located here: `projects\attitude_filter\config_files\sim_config.yaml`.
 
 1. Install [Git](https://git-scm.com/downloads) and [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-   - On Windows, make sure WSL is installed `wsl --install`
+   - On Windows, make sure WSL 2 is installed for Docker `wsl --install`
+   - Close and reopen all terminals after all installations
+   - After reloading terminal, verify `git`, `docker`, and `wsl` installations using `git --version`, `docker --version`, and `wsl --version`
+   - `--version` comands will fail if the software is installed but not on the path
 
 2. Clone the repo: `git clone git@github.com:zhgnc/personal_project.git`
    - After cloning navigate into repository: `cd personal_project`
    - Cloning over SSH needs a key on your GitHub account. See [Connecting to GitHub with SSH](https://docs.github.com/en/authentication/connecting-to-github-with-ssh) to create a new key
 
 3. Start Docker Desktop
-   - Should see `Engine running` in the bottom left hand corner next to the whale icon
+   - Should see `Engine running` in the bottom left hand corner of the gui next to the whale icon
    - If it says `Resource saver mode` instead of `Engine running`, click the play button
 
 4. Build the image and start the container
-   - Run `docker compose up -d --build` in terminal (recommend PowerShell on Windows)
-   - If this command does not work verify docker is installed, `docker --version`
-     - This will happen if Docker Desktop isn't running, Docker is not in `Engine running` mode, or Docker's folder isn't on the path
+   - Run `docker compose up -d --build` in terminal
+     - This will happen if Docker Desktop isn't open or Docker is not in `Engine running` mode (assuming installation was verified earlier)
    - The first build takes several minutes because it compiles the third party libraries but afterwards should take seconds
 
 5. Open container in terminal
