@@ -1,0 +1,18 @@
+# The sim's build environment. From the repo folder:
+#   docker compose up -d --build    build the image if it changed and start the container
+#   docker compose exec dev bash    open a shell in the container
+#   docker compose down             stop and remove the container; the image and build volume stay
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    volumes:
+      - .:/workspace
+      - build:/workspace/build # Linux build output stays in a volume, apart from the files on your machine
+    working_dir: /workspace
+    command: sleep infinity # Keeps the container running between exec calls
+    init: true              # Lets `docker compose down` stop it right away
+
+volumes:
+  build:
