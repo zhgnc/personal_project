@@ -12,7 +12,6 @@ public:
 
     void configure_model(ConfigDeclarations& config) override {
         config.map("dt_sec", dt);
-
         config.map("initial_quaternion", q_attitude);
 
         q_attitude       = q_attitude.normalize();

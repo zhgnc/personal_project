@@ -4,8 +4,11 @@
 #include <stdexcept>
 
 // The connection parser has already checked that the file has an `app_config:` map
-AppConfigReader::AppConfigReader(const std::string& app_name, const std::string& path_to_config, RandomStream* stream,
+AppConfigReader::AppConfigReader(const std::string& app_name, 
+                                 const std::string& path_to_config, 
+                                 RandomStream* stream,
                                  const SimConfigValues& sim_config_values) {
+    
     yaml_utilities    = YamlParserUtilities("[APP CONFIG]", app_name, path_to_config);
     dispersion_stream = stream;
     sim_values        = sim_config_values;
@@ -105,7 +108,7 @@ void AppConfigReader::throw_if_errors() const {
     yaml_utilities.throw_if_errors();
 }
 
-// A plain value is a constant or one of the sim's constants, and a map is a dispersion
+// A plain value is a user config value or a value from the sim, and a map `{ }` is a dispersion
 bool AppConfigReader::read_numbers(const std::string& key, const ValueShape& shape, ElementValues& values_out) {
     record_read_key(key);
 
@@ -135,16 +138,22 @@ bool AppConfigReader::read_numbers(const std::string& key, const ValueShape& sha
     return read_number_list(node, line, "The value of '" + key + "'", shape, false, shape.integer_elements, values_out);
 }
 
-bool AppConfigReader::read_sim_value(const std::string& reference, std::size_t line, const std::string& key,
-                                     const ValueShape& shape, ElementValues& values_out) {
+bool AppConfigReader::read_sim_value(const std::string& reference, 
+                                     std::size_t line,
+                                     const std::string& key,
+                                     const ValueShape& shape, 
+                                     ElementValues& values_out) {
     double value = 0.0;
 
     if (reference == "sim.app_rate_hz") {
         value = sim_values.app_rate_hz;
+
     } else if (reference == "sim.app_dt_sec") {
         value = sim_values.app_dt_sec;
+
     } else if (reference == "sim.run_number") {
         value = static_cast<double>(sim_values.run_number);
+        
     } else {
         yaml_utilities.record_error(yaml_utilities.line_label(line) + "The value of '" + key + "' names '" + reference +
                                     "', which is not a sim value (available: sim.app_rate_hz, sim.app_dt_sec, "

@@ -7,7 +7,12 @@
       "displayName": "Default",
       "description": "Optimized, with debug symbols and asserts on",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build/${presetName}"
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "SIM_OPTIMIZATION": "-O2",
+        "SIM_WARNINGS_AS_ERRORS": "ON",
+        "BUILD_TESTING": "ON"
+      }
     },
     {
       "name": "debug",

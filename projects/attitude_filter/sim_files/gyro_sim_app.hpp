@@ -19,6 +19,7 @@ public:
         config.map("misalignments_rad",         model_config.misalignments_rad);
         config.map("scale_factors",             model_config.scale_factors);
         config.map("q_body_to_gyro",            model_config.q_body_to_gyro);
+        
         model_config.random_seed = config.get_seed(1);
 
         gyro = GyroModel(model_config);

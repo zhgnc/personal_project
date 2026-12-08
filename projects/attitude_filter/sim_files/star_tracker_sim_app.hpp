@@ -21,6 +21,7 @@ public:
         config.map("manual_outage_start_sec",  model_config.manual_outage_start_sec);
         config.map("manual_outage_stop_sec",   model_config.manual_outage_stop_sec);
         config.map("outages_enabled",          model_config.outages_enabled);
+        
         model_config.random_seed = config.get_seed(1);
 
         star_tracker = StarTrackerModel(model_config);
