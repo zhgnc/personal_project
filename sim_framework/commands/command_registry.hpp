@@ -46,11 +46,8 @@ public:
     std::string check_argument_count(const std::string& full_name, std::size_t sent_argument_count) const;
     std::string check_argument(const std::string& full_name, std::size_t argument_index, const CommandValue& value) const;
 
-    // The most any one command takes, for a sender's buffers
-    std::size_t largest_argument_count() const;
-    std::size_t largest_number_count() const;
-
     std::size_t command_count() const { return command_record_count; }
+    const CommandRecord& command_at(std::size_t index) const { return command_records[index]; }
     std::string command_report() const;
 
 private:
