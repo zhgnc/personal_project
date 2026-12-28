@@ -17,9 +17,7 @@
 
 class AppBase {
 public:
-    AppBase(std::string app_of_name,
-            int schedule_priority,
-            const std::string& path_to_config);
+    AppBase(std::string app_of_name, int schedule_priority, const std::string& path_to_config);
 
     virtual ~AppBase() = default;
 
@@ -31,7 +29,7 @@ public:
     virtual void step(SimControl& sim_ctrl) = 0;
     virtual void teardown(SimControl& sim_ctrl) = 0;
 
-    // Only LuaScriptApp does anything in these
+    // Only LuaScriptApp does anything with these
     virtual void check_script(ErrorReport&) const {}
     virtual void start_script(CommandRegistry&, const IoRegistry&, const double&, uint64_t) {}
 
