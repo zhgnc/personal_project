@@ -211,7 +211,6 @@ void SimManager::validate_apps() {
     validate_rates();
     validate_io();
     validate_commands();
-    validate_scripts();
 }
 
 void SimManager::validate_rates() {
@@ -269,16 +268,19 @@ void SimManager::validate_commands() {
     if (print_app_cmds == true) {
         std::cout << command_registry->command_report() << "\n";
     }
+
+    validate_scripts(*command_registry);
 }
 
-void SimManager::validate_scripts() {
+// Every command a script can send is checked now, not when the script gets to it
+void SimManager::validate_scripts(const CommandRegistry& command_registry) {
     ErrorReport script_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
         const LuaScriptApp* script_app = dynamic_cast<const LuaScriptApp*>(app_prototypes[i].prototype.get());
 
         if (script_app != nullptr) {
-            script_app->check_script(script_report);
+            script_app->check_script(command_registry, script_report);
         }
     }
 

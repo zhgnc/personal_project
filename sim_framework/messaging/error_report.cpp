@@ -13,6 +13,14 @@ void ErrorReport::record_error(const std::string& message) {
     total_error_count++;
 }
 
+void ErrorReport::record_errors_of(const ErrorReport& other) {
+    for (std::size_t i = 0; i < other.stored_error_count; i++) {
+        record_error(other.errors[i]);
+    }
+
+    total_error_count += other.total_error_count - other.stored_error_count;
+}
+
 std::string ErrorReport::build_error_text(const std::string& heading) const {
     std::ostringstream report;
 

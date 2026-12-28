@@ -28,6 +28,7 @@ public:
 
 private:
     void open_libraries(uint64_t random_seed);
+    void add_required_files(const LuaScript& script_to_run);
 
     // What a script can call. A Lua error, or a wait, jumps out of these without destroying their
     // C++ objects, so they have none: text is kept in `message` and send_command() does the C++ work

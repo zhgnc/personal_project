@@ -28,6 +28,7 @@ struct SimConfig {
     static constexpr std::size_t max_cmds_for_all_apps = 128; // Defined commands per run, all apps
     static constexpr std::size_t max_cmd_name_length   = 128; // Characters in 'app_name.command_name'
 
+    static constexpr std::size_t max_files_per_script     = 64;         // A Lua script and the files it loads with require()
     static constexpr int max_script_instructions_per_step = 10'000'000; // More than this without a wait() is an endless loop
 
     static std::string capacity_message(const std::string& what_exceeded_limit, const char* limit_name, std::size_t limit_value) {

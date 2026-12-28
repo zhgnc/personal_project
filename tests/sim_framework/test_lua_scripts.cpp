@@ -60,7 +60,8 @@ struct SimResult {
     std::string file(int run = 1) const { return folder + std::format("/out/lua_RUN_{:05}.hdf5", run); }
 };
 
-// Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file. The sim runs from 0 to 2 seconds at 5 Hz
+// Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file, except in a subfolder or named '_helper'.
+// The sim runs from 0 to 2 seconds at 5 Hz
 static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1, int seed = 0) {
     SimResult result;
     result.folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/" + name;
@@ -73,9 +74,14 @@ static SimResult run_sim(const std::string& name, const std::map<std::string, st
     int priority = 1;
 
     for (const std::pair<const std::string, std::string>& script : scripts) {
+        std::string path = result.folder + "/" + script.first;
+        std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+
         if (script.second != "no file") {
-            std::ofstream(result.folder + "/" + script.first, std::ios::binary) << script.second;
+            std::ofstream(path, std::ios::binary) << script.second;
         }
+
+        if (contains(script.first, "/") == true || contains(script.first, "_helper") == true) { continue; }
 
         manifest += "  - { name: " + script.first.substr(0, script.first.find('.')) + ", class: LuaScriptApp, priority: " +
                     std::to_string(priority) + ", " + settings + "config_file: " + script.first + " }\n";
@@ -199,6 +205,23 @@ TEST(LuaScripts, SeveralScriptsRunTogether) {
     }
 }
 
+TEST(LuaScripts, ScriptsShareFilesWithRequire) {
+    std::string helper = "local steps = {}\nfunction steps.noisy(app) wait(0.4) cmd('gyro.set_noise', 3.0) return app end\nreturn steps\n";
+
+    SimResult result = run_sim("require", {
+        {"first.lua",           "local steps = require('steps_helper')\nassert(steps.noisy('a') == 'a')\nassert(require('steps_helper') == steps)\n"},
+        {"second.lua",          "require 'modes.safe'\nrequire(\"steps_helper\").noisy()\n"},
+        {"steps_helper.lua",    helper},
+        {"modes/safe.lua",      "require('modes.safe_mode')\ncmd('imu.set_noise', 9.0)\n"},
+        {"modes/safe_mode.lua", "cmd('imu.reset')\n"}}, 3);
+
+    ASSERT_EQ(result.error, "") << result.console;
+
+    for (int run = 1; run <= 3; run++) {
+        EXPECT_EQ(sent_commands(result.file(run)), std::vector<std::string>({"0 imu.reset", "0 imu.set_noise", "0.4 gyro.set_noise", "0.4 gyro.set_noise"}));
+    }
+}
+
 TEST(LuaScripts, RandomNumbersDependOnlyOnTheSeedAndRun) {
     std::string script = "for i = 1, 5 do cmd('gyro.set_drawn', math.random()) wait(0.2) end\n";
 
@@ -223,6 +246,87 @@ TEST(LuaScripts, UnusableScriptsAreFoundBeforeAnyRun) {
     EXPECT_TRUE(contains(result.error, "second.lua:1: ")) << result.error;
     EXPECT_TRUE(contains(result.error, "Cannot read the script file '")) << result.error;
     EXPECT_FALSE(contains(result.console, "Starting run")) << result.console;
+}
+
+TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
+    std::map<std::string, std::string> mistakes = {
+        {"cmd('gyro.set_noize', 1.0)",             "script.lua:2: There is no command 'gyro.set_noize' (commands of 'gyro': reset, set_noise"},
+        {"cmd('gryo.reset')",                      "script.lua:2: There is no command 'gryo.reset': No enabled app is named 'gryo'"},
+        {"if false then cmd('imu.nope') end",      "script.lua:2: There is no command 'imu.nope'"},
+        {"cmd('gyro.set_noise')",                  "script.lua:2: gyro.set_noise(double) takes 1 argument(s), got 0"},
+        {"cmd('gyro.set_noise', x, y)",            "gyro.set_noise(double) takes 1 argument(s), got 2"},
+        {"cmd('gyro.set_noise', x, y, f())",       "gyro.set_noise(double) takes 1 argument(s), got 3"},
+        {"cmd('gyro.set_noise', (f(1, 2)), 2)",    "gyro.set_noise(double) takes 1 argument(s), got 2"},
+        {"cmd('gyro.set_noise', 'loud')",          "Argument 1 of 'gyro.set_noise' is a string, not a number"},
+        {"cmd('gyro.set_noise', nil)",             "Argument 1 of 'gyro.set_noise' is a nil, not a number"},
+        {"cmd('gyro.set_noise', true)",            "gyro.set_noise(double): Argument 1 must be double, got a bool"},
+        {"cmd('gyro.set_noise', 1 / 0)",           "Argument 1 must be double, got inf, which is not a finite number"},
+        {"cmd('gyro.set_count', 5 / 2)",           "Argument 1 must be int32_t, got 2.5, which is not a whole number"},
+        {"cmd('gyro.set_bias', {1, 2})",           "Argument 1 must be vector<double, 3>, got a list of 2 numbers"},
+        {"cmd('gyro.set_bias', {})",               "Argument 1 of 'gyro.set_bias' is an empty list"},
+        {"cmd('gyro.set_bias', {1, 'b', 3})",      "Argument 1 of 'gyro.set_bias' is a list, and its value 2 is a string, not a number"},
+        {"cmd('gyro.set_bias', {1, {2}, 3})",      "is a list, and its value 2 is a table, not a number"},
+        {"cmd('gyro.set_gains', {{1, 2, 3}, {4}})", "Argument 1 of 'gyro.set_gains' is a matrix whose rows are not all lists of the same length"},
+        {"cmd('gyro.set_gains', {{1, 2}, {3, 4}, {5, 6}})", "must be matrix<double, 2, 3>, got a 3x2 matrix of numbers"},
+        {"cmd('gyro.set_mixed', x, y, 3)",         "Argument 3 must be bool, got a number"},
+        {"cmd(name)",                              "script.lua:2: The command's name must be written in quotes, as cmd(\"app_name.command_name\", ...)"},
+        {"cmd('gyro.' .. 'reset')",                "The command's name must be written in quotes"},
+        {"cmd()",                                  "The command's name must be written in quotes"},
+        {"cmd_sim_time('gyro.reset')",             "cmd_sim_time() takes a sim time in seconds first, got 'gyro.reset'"},
+        {"cmd_sim_time(5.0)",                      "The command's name must be written in quotes, as cmd_sim_time(sim_time_sec, \"app_name.command_name\", ...)"},
+        {"cmd_sim_time({}, 'gyro.reset')",         "cmd_sim_time() takes a sim time in seconds first, got {}"},
+        {"cmd_sim_time(x, 'gyro.rest')",           "script.lua:2: There is no command 'gyro.rest'"},
+        {"pcall(cmd, 'gyro.reset')",               "script.lua:2: 'cmd' can only be called directly"},
+        {"local send = cmd",                       "script.lua:2: 'cmd' can only be called directly"},
+        {"function cmd() end",                     "script.lua:2: 'cmd' is already the name of a sim function"},
+        {"print(cmd('gyro.reset'), cmd('a.b'))",   "script.lua:2: There is no command 'a.b'"},
+        {"cmd('gyro.set_noise', cmd('c.d'))",      "script.lua:2: There is no command 'c.d'"},
+        {"x = = 1",                                "script.lua:2: unexpected symbol near '='"},
+        {"require('missing')",                     "script.lua:2: Cannot read the script file '"},
+        {"require(name)",                          "script.lua:2: require() must be called with a file name in quotes"},
+        {"require('bad_helper')",                  "bad_helper.lua:1: There is no command 'gyro.helper'"},
+        {"require('broken_helper')",               "broken_helper.lua:1: "},
+    };
+
+    for (const std::pair<const std::string, std::string>& mistake : mistakes) {
+        SimResult result = run_sim("mistakes", {{"script.lua", "local x, y, f, name = 1, 2, print, 'a'\n" + mistake.first + "\n"},
+                                                {"bad_helper.lua", "cmd('gyro.helper')"}, {"broken_helper.lua", "end"}});
+        EXPECT_TRUE(contains(result.error, "[LUA SCRIPTS] Script problems: 1 error(s)")) << mistake.first << "\n" << result.error;
+        EXPECT_TRUE(contains(result.error, mistake.second)) << mistake.first << "\n" << result.error;
+        EXPECT_FALSE(contains(result.console, "Starting run")) << mistake.first;
+    }
+}
+
+TEST(LuaScripts, EveryMistakeInEveryScriptIsReportedTogether) {
+    SimResult result = run_sim("all_mistakes", {{"first.lua", "cmd('a.b')\n\ncmd('gyro.set_noise')\n"}, {"second.lua", "if then\n"}});
+
+    EXPECT_TRUE(contains(result.error, "3 error(s)")) << result.error;
+    EXPECT_TRUE(contains(result.error, "first.lua:1: ")) << result.error;
+    EXPECT_TRUE(contains(result.error, "first.lua:3: ")) << result.error;
+    EXPECT_TRUE(contains(result.error, "second.lua:1: ")) << result.error;
+}
+
+// Nothing here is a mistake, although a simpler check could think so
+TEST(LuaScripts, CheckOnlyLooksAtRealCommands) {
+    SimResult result = run_sim("not_mistakes", {{"script.lua",
+        "-- cmd('a.b')\n"
+        "--[[ cmd('a.b')\n cmd('a.b') ]] --[==[ ]] cmd('a.b') ]==]\n"
+        "local text = \"cmd('a.b') \\\" cmd('a.b')\" .. [[ cmd('a.b') ]] .. [=[ ]] cmd('a.b') ]=] .. 'it\\'s cmd'\n"
+        "local radio = { log = {} }\n"
+        "function radio.cmd(name) return name end\n"
+        "function radio:cmd_sim_time(name) return name end\n"
+        "radio.cmd('a.b') radio:cmd_sim_time('a.b')\n"
+        "local function none() end\n"
+        "local function values() return 2, {0, 0, 1}, true end\n"
+        "cmd('gyro.reset', none())\n"
+        "cmd('gyro.set_mixed', values())\n"
+        "cmd('gyro.set_noise', #{1, 2} + 0x1p-1 + 3e-2 + math.max(1, 2))\n"
+        "cmd('gyro.set_noise', ({1, 2, 3})[2])\n"
+        "cmd('gyro.set_noise', (function() local a, b = 1, 2 return a end)())\n"
+        "cmd('gyro.set_noise', -(2 ^ 2) + 5, nil == 1 and 2 or nil)\n"}});
+
+    EXPECT_TRUE(contains(result.error, "1 error(s)")) << result.error;
+    EXPECT_TRUE(contains(result.error, "script.lua:16: gyro.set_noise(double) takes 1 argument(s), got 2")) << result.error;
 }
 
 // ---- Problems while running ----

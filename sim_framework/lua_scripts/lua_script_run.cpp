@@ -26,6 +26,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     lua_register(L, "cmd_sim_time", cmd_sim_time);
     lua_register(L, "wait",         wait);
     lua_register(L, "print",        print);
+    add_required_files(script_to_run);
 
     script = lua_newthread(L);
 
@@ -43,6 +44,7 @@ void LuaScriptRun::open_libraries(uint64_t random_seed) {
     lua_State* L = main_state.get();
 
     luaL_requiref(L, LUA_GNAME,       luaopen_base,      1);
+    luaL_requiref(L, LUA_LOADLIBNAME, luaopen_package,   1);
     luaL_requiref(L, LUA_COLIBNAME,   luaopen_coroutine, 1);
     luaL_requiref(L, LUA_TABLIBNAME,  luaopen_table,     1);
     luaL_requiref(L, LUA_STRLIBNAME,  luaopen_string,    1);
@@ -54,10 +56,26 @@ void LuaScriptRun::open_libraries(uint64_t random_seed) {
     lua_call(L, 1, 0);
     lua_settop(L, 0);
 
-    for (const char* name : {"load", "loadfile", "dofile"}) {
+    for (const char* name : {"load", "loadfile", "dofile", "package"}) {
         lua_pushnil(L);
         lua_setglobal(L, name);
     }
+}
+
+// require() finds the files here by name, so it never looks on the disk
+void LuaScriptRun::add_required_files(const LuaScript& script_to_run) {
+    lua_State* L = main_state.get();
+
+    luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_PRELOAD_TABLE);
+
+    for (std::size_t i = 1; i < script_to_run.file_count(); i++) {
+        const LuaFile& file = script_to_run.file_at(i);
+
+        luaL_loadbufferx(L, file.text.data(), file.text.size(), ("@" + file.label).c_str(), "t");
+        lua_setfield(L, -2, file.module_name.c_str());
+    }
+
+    lua_pop(L, 1);
 }
 
 std::string LuaScriptRun::step() {

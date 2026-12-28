@@ -1,0 +1,230 @@
+#include "lua_tokenizer.hpp"
+
+#include <algorithm>
+#include <cctype>
+
+static bool is_word_character(char character) {
+    return std::isalnum(static_cast<unsigned char>(character)) != 0 || character == '_';
+}
+
+static bool is_digit(char character) {
+    return std::isdigit(static_cast<unsigned char>(character)) != 0;
+}
+
+char LuaTokenizer::character_at(std::size_t index) const {
+    if (index >= text.size()) {
+        return '\0';
+    }
+
+    return text[index];
+}
+
+LuaToken LuaTokenizer::next() {
+    skip_spaces_and_comments();
+
+    LuaToken token;
+    token.line = line;
+
+    if (position >= text.size()) {
+        return token;
+    }
+
+    char first      = character_at(position);
+    std::size_t end = position + 1;
+
+    if (is_digit(first) == true || (first == '.' && is_digit(character_at(position + 1)) == true)) {
+        token.kind = LuaTokenKind::Number;
+        end        = find_number_end();
+    } else if (is_word_character(first) == true) {
+        token.kind = LuaTokenKind::Word;
+
+        while (is_word_character(character_at(end)) == true) {
+            end++;
+        }
+    } else if (first == '"' || first == '\'') {
+        token.kind = LuaTokenKind::String;
+        end        = find_quoted_string_end();
+    } else if (find_long_bracket_end(position) != position) {
+        token.kind = LuaTokenKind::String;
+        end        = find_long_bracket_end(position);
+    } else {
+        token.kind = LuaTokenKind::Symbol;
+
+        for (std::string_view symbol : {"::", "..", "..."}) {
+            if (text.substr(position).starts_with(symbol) == true) {
+                end = position + symbol.size();
+            }
+        }
+    }
+
+    token.text = text.substr(position, end - position);
+    move_to(end);
+
+    return token;
+}
+
+void LuaTokenizer::skip_spaces_and_comments() {
+    while (position < text.size()) {
+        bool is_comment = text.substr(position).starts_with("--") == true;
+
+        if (is_comment == true) {
+            std::size_t comment_end = find_long_bracket_end(position + 2);
+
+            if (comment_end == position + 2) { // Not --[[, so it ends with its line
+                comment_end = std::min(text.find('\n', position), text.size());
+            }
+
+            move_to(comment_end);
+            continue;
+        }
+
+        if (std::isspace(static_cast<unsigned char>(text[position])) == 0) {
+            return;
+        }
+
+        move_to(position + 1);
+    }
+}
+
+std::size_t LuaTokenizer::find_number_end() const {
+    bool is_hex     = character_at(position + 1) == 'x' || character_at(position + 1) == 'X';
+    std::size_t end = position;
+
+    while (is_word_character(character_at(end)) == true || character_at(end) == '.') {
+        char character   = static_cast<char>(std::tolower(static_cast<unsigned char>(character_at(end))));
+        char after       = character_at(end + 1);
+        bool is_exponent = (is_hex == false && character == 'e') || (is_hex == true && character == 'p');
+
+        end++;
+
+        if (is_exponent == true && (after == '+' || after == '-')) {
+            end++;
+        }
+    }
+
+    return end;
+}
+
+std::size_t LuaTokenizer::find_quoted_string_end() const {
+    char quote      = character_at(position);
+    std::size_t end = position + 1;
+
+    while (end < text.size() && text[end] != quote) {
+        if (text[end] == '\\') {
+            end++; // The next character is escaped
+        }
+
+        end++;
+    }
+
+    return std::min(end + 1, text.size());
+}
+
+std::size_t LuaTokenizer::find_long_bracket_end(std::size_t start) const {
+    if (character_at(start) != '[') {
+        return start;
+    }
+
+    std::size_t level = 0;
+
+    while (character_at(start + 1 + level) == '=') {
+        level++;
+    }
+
+    if (character_at(start + 1 + level) != '[') {
+        return start;
+    }
+
+    for (std::size_t i = start + 2 + level; i < text.size(); i++) {
+        std::size_t equal_signs = 0;
+
+        while (text[i] == ']' && character_at(i + 1 + equal_signs) == '=') {
+            equal_signs++;
+        }
+
+        if (text[i] == ']' && equal_signs == level && character_at(i + 1 + level) == ']') {
+            return i + 2 + level;
+        }
+    }
+
+    return text.size();
+}
+
+void LuaTokenizer::move_to(std::size_t new_position) {
+    for (; position < new_position; position++) {
+        if (text[position] == '\n') {
+            line++;
+        }
+    }
+}
+
+LuaCallReader::LuaCallReader(LuaTokenizer position) : tokenizer(position) {
+    next_token    = tokenizer.next();
+    only_a_string = next_token.kind == LuaTokenKind::String;
+    is_call       = only_a_string == true || next_token.text == "(";
+
+    if (is_call == true && only_a_string == false) {
+        next_token     = tokenizer.next();
+        call_has_ended = next_token.text == ")";
+    }
+}
+
+bool LuaCallReader::next_argument(LuaArgumentText& argument_out) {
+    if (is_call == false || call_has_ended == true) {
+        return false;
+    }
+
+    if (only_a_string == true) {
+        argument_out                = LuaArgumentText();
+        argument_out.text           = next_token.text;
+        argument_out.is_quoted_name = true;
+        call_has_ended              = true;
+        return true;
+    }
+
+    argument_out = LuaArgumentText();
+
+    LuaToken first_token = next_token;
+    LuaToken last_token;
+    std::size_t token_count = 0;
+    std::size_t open_count  = 0; // Brackets opened inside the argument
+
+    while (next_token.kind != LuaTokenKind::End) {
+        std::string_view symbol = next_token.text;
+
+        if (next_token.kind == LuaTokenKind::Symbol) {
+            bool argument_has_ended = open_count == 0 && (symbol == "," || symbol == ")");
+
+            if (argument_has_ended == true) {
+                break;
+            }
+
+            if (symbol == "(" || symbol == "{" || symbol == "[") { open_count++; }
+            if (symbol == ")" || symbol == "}" || symbol == "]") { open_count--; }
+
+            argument_out.is_constant = argument_out.is_constant == true && symbol != "...";
+        }
+
+        if (next_token.kind == LuaTokenKind::Word) {
+            bool is_value            = symbol == "true" || symbol == "false" || symbol == "nil";
+            argument_out.is_constant = argument_out.is_constant == true && is_value == true;
+        }
+
+        last_token = next_token;
+        next_token = tokenizer.next();
+        token_count++;
+    }
+
+    const char* text_end = last_token.text.data() + last_token.text.size();
+    bool is_a_table      = first_token.text == "{" && last_token.text == "}";
+    bool ends_in_a_call  = last_token.text == ")" || last_token.text == "..." || last_token.text == "}" ||
+                           last_token.kind == LuaTokenKind::String;
+
+    argument_out.text           = std::string_view(first_token.text.data(), static_cast<std::size_t>(text_end - first_token.text.data()));
+    argument_out.is_quoted_name = token_count == 1 && first_token.kind == LuaTokenKind::String;
+    argument_out.may_be_many    = argument_out.is_constant == false && is_a_table == false && ends_in_a_call == true;
+
+    call_has_ended = next_token.text != ",";
+    next_token     = tokenizer.next(); // Past the comma
+    return true;
+}

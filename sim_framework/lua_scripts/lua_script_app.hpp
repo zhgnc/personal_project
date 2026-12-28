@@ -23,7 +23,8 @@
 //       error("the gyro did not reset")    -- fails the run with this message
 //   end
 //
-// Any Lua error ends the run with StopReason::LuaScriptFailure and the file and line.
+// Any Lua error ends the run with StopReason::LuaScriptFailure and the file and line. See
+// lua_script.hpp for what is checked before the sim starts.
 
 #include <cstdint>
 #include <memory>
@@ -41,7 +42,7 @@ public:
     ~LuaScriptApp() override;
 
     // Called by the framework, because apps cannot send commands
-    void check_script(ErrorReport& report) const;
+    void check_script(const CommandRegistry& registry, ErrorReport& report) const;
     void start_run(CommandRegistry& registry, const double& sim_time_sec, uint64_t run_number);
 
     void configure_model(ConfigDeclarations& config) override;

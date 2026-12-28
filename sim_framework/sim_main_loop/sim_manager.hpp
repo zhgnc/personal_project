@@ -38,7 +38,7 @@ private:
     void validate_rates();
     void validate_io();
     void validate_commands();
-    void validate_scripts();
+    void validate_scripts(const CommandRegistry& command_registry);
     void run_monte_carlo_batch();
     static bool compare_by_priority(const SimAppPrototype& app_A, const SimAppPrototype& app_B);
     void thread_job();
