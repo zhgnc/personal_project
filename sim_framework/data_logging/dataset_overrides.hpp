@@ -10,7 +10,6 @@
 #include <type_traits>
 #include <array>
 #include <string>
-#include <vector>
 
 // DataTraits is a compile-time struct used to deduce number of dimensions, size of dimesnions, and data pointers
 // for HDF5 dataset writes. Specializations handle built-in types, as well as custom math types in "math/"
@@ -49,9 +48,7 @@ struct DataTraits<rot_vec<T>> {
     static const void* data_ptr(const rot_vec<T>* rot_vec);
 };
 
-// A buffer that can grow starts at `buffer_length` rows, doubles when it fills, and is only
-// written when the file closes, so logging a row never waits on HDF5 during a run
-template<typename T, std::size_t buffer_length, bool buffer_can_grow = false>
+template<typename T, std::size_t buffer_length>
 class DatasetOverrides : public DatasetBase {
 public:
     DatasetOverrides(const std::string& name,
@@ -67,7 +64,7 @@ public:
 
 private:
     std::shared_ptr<const T> data_ptr;
-    std::conditional_t<buffer_can_grow, std::vector<T>, std::array<T, buffer_length>> data_buffer;
+    std::array<T, buffer_length> data_buffer;
 
     std::array<hsize_t, DataTraits<T>::num_dimensions + 1> old_dataset_size;
     std::array<hsize_t, DataTraits<T>::num_dimensions + 1> new_dataset_size;

@@ -72,7 +72,7 @@ struct HDF5Type {
 template<size_t length>
 struct HDF5Type<FixedText<length>> {
     static H5::DataType get() {
-        return H5::StrType(H5::PredType::C_S1, length);
+        return H5::StrType(H5::PredType::C_S1, length + 1);
     }
 };
 

@@ -16,7 +16,7 @@ void Logger::add_dataset(const std::string& dataset_name,
         );
     }
 
-    datasets[dataset_count] = create_dataset<T, buffer_length_config, false>(dataset_name, full_group_path, data_reference, record_rate_hz);
+    datasets[dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, record_rate_hz);
     dataset_count = dataset_count + 1;
 
     std::string full_path_to_dataset = full_group_path + "/" + dataset_name;
@@ -34,22 +34,20 @@ void Logger::add_event_dataset(const std::string& dataset_name, const std::strin
         );
     }
 
-    static_assert(std::is_same_v<T, bool> == false, "std::vector<bool> cannot be written to HDF5, log a uint8_t instead");
-
     constexpr double unused_rate_hz = 1.0; // Only log_data() uses a dataset's rate
 
-    event_datasets[event_dataset_count] = create_dataset<T, LoggerConfig::event_buffer_start_length, true>(dataset_name, full_group_path, data_reference, unused_rate_hz);
+    event_datasets[event_dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, unused_rate_hz);
     event_dataset_count = event_dataset_count + 1;
 }
 
-template<typename T, std::size_t buffer_length, bool buffer_can_grow>
+template<typename T>
 std::unique_ptr<DatasetBase> Logger::create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, const double record_rate_hz) {
     verify_group_exists(full_group_path);
 
     // [](const T*) {} ensures shared_ptr does not delete the referenced object
     std::shared_ptr<const T> data_pointer = std::shared_ptr<const T>(&data_reference, [](const T*) {});
 
-    std::unique_ptr<DatasetBase> dataset  = std::make_unique<DatasetOverrides<T, buffer_length, buffer_can_grow>>(
+    std::unique_ptr<DatasetBase> dataset  = std::make_unique<DatasetOverrides<T, buffer_length_config>>(
             dataset_name, full_group_path, data_pointer, hdf5_file_ptr, record_rate_hz);
 
     dataset->create_dataset();

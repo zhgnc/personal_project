@@ -115,7 +115,7 @@ void Logger::log_data(const uint64_t &sim_time_usec) {
     }
 }
 
-// Not locked because event datasets only write to HDF5 in close_file()
+// Not locked for the same reason as log_data()
 void Logger::log_event(const std::string& full_group_path) {
     for (std::size_t i = 0; i < event_dataset_count; i++) {
         if (event_datasets[i]->group_path == full_group_path) {

@@ -134,7 +134,7 @@ bool CommandRegistry::check_command_name_is_unique(const std::string& command_na
 // The command log stores full names in a fixed number of characters
 bool CommandRegistry::check_command_name_fits(const std::string& command_name) {
     std::string full_name = declared_app_names[declared_app_count - 1] + "." + command_name;
-    bool name_is_too_long = full_name.size() >= SimConfig::max_command_name_length;
+    bool name_is_too_long = full_name.size() > SimConfig::max_command_name_length;
 
     if (name_is_too_long == true) {
         definition_report.record_error(SimConfig::capacity_message("Command name '" + full_name + "'", "max_command_name_length",

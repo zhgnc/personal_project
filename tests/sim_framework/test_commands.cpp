@@ -395,7 +395,7 @@ public:
 TEST(Commands, FullNamesMustFitInTheLog) {
     std::string file_path          = test_folder("long_names") + "/log.hdf5";
     double sim_time_sec            = 0.0;
-    std::size_t longest_name       = SimConfig::max_command_name_length - 1 - std::string("app.").size();
+    std::size_t longest_name       = SimConfig::max_command_name_length - std::string("app.").size();
     std::string longest_full_name  = "app." + std::string(longest_name, 'a');
 
     LongNameApp fits("app", 1, "");
@@ -419,7 +419,7 @@ TEST(Commands, FullNamesMustFitInTheLog) {
 
     std::string message;
     try { long_registry->throw_if_errors(); } catch (const IoWiringError& error) { message = error.what(); }
-    EXPECT_TRUE(contains(message, "SimConfig::max_command_name_length (64)")) << message;
+    EXPECT_TRUE(contains(message, "SimConfig::max_command_name_length (128)")) << message;
 }
 
 TEST(Commands, TooManyCommandsNamesTheLimit) {
@@ -483,11 +483,11 @@ TEST(Commands, LogsEveryCommandInOrder) {
     EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/reject_count"), std::vector<uint64_t>({0, 1, 2, 2, 2}));
 }
 
-// Sends enough for the buffer to grow several times
-TEST(Commands, LogKeepsEveryRowAsTheBufferGrows) {
+// The datasets write in blocks of dataset_buffer_length rows
+TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
     std::string file_path = test_folder("long_log") + "/log.hdf5";
     double sim_time_sec   = 0.0;
-    std::size_t sent      = 20 * LoggerConfig::event_buffer_start_length + 7;
+    std::size_t sent      = 2 * LoggerConfig::dataset_buffer_length + 7;
 
     {
         Logger logger(file_path);

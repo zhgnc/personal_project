@@ -11,11 +11,11 @@
 
 template<std::size_t length>
 struct FixedText {
-    std::array<char, length> characters{};
+    std::array<char, length + 1> characters{}; // Plus 1 for the '\0' that ends the text
 
-    // Text past `length` - 1 characters is cut off, so callers check the length first
+    // Text past `length` characters is cut off, so callers check the length first
     void set(const std::string& text) {
-        std::size_t copied_length = std::min(text.size(), length - 1);
+        std::size_t copied_length = std::min(text.size(), length);
 
         characters.fill('\0');
         std::copy_n(text.begin(), copied_length, characters.begin());
