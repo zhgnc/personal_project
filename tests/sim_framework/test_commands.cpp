@@ -552,7 +552,7 @@ struct SimResult {
     std::string output_dir;
 };
 
-static SimResult run_sim(const std::string& name, const std::string& manifest_apps, bool print_io_report) {
+static SimResult run_sim(const std::string& name, const std::string& manifest_apps, bool print_app_cmds) {
     std::string dir = test_folder(name);
     SimResult result;
     result.output_dir = dir + "/out";
@@ -564,7 +564,8 @@ static SimResult run_sim(const std::string& name, const std::string& manifest_ap
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 1.0\nsimulation_rate_hz: 5.0\n"
         "number_of_monte_carlo_runs: 2\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: true\nprint_hdf5_attributes_in_file_format: true\n"
-        "print_io_report: " << (print_io_report ? "true" : "false") << "\nsim_stats_report_level: 1\n"
+        "print_app_io: " << (print_app_cmds ? "false" : "true") << "\n" // Always the opposite, to show they are separate
+        "print_app_cmds: " << (print_app_cmds ? "true" : "false") << "\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"commands\"\nlogging_file_save_directory: \"" << result.output_dir << "\"\n"
         "app_manifest: \"" << dir << "/manifest.yaml\"\n";
 
@@ -597,6 +598,7 @@ TEST(Commands, SimWithCommandsHasALogInEveryRun) {
     EXPECT_EQ(result.error, "");
     EXPECT_TRUE(contains(result.console, "[COMMANDS] 4 command(s)")) << result.console;
     EXPECT_TRUE(contains(result.console, "    gyro_y.set_noise(double)\n")) << result.console;
+    EXPECT_FALSE(contains(result.console, "[IO REGISTRY]")) << result.console;
 
     for (const char* file_name : {"/commands_RUN_00001.hdf5", "/commands_RUN_00002.hdf5"}) {
         EXPECT_EQ(read_command_names(result.output_dir + file_name, "/cmds/command").size(), 0u);
@@ -608,17 +610,18 @@ TEST(Commands, SimWithoutCommandsHasNoLog) {
     SimResult result = run_sim("sim_without", manifest_app("plain", "NoCommandsApp", 1), true);
 
     EXPECT_EQ(result.error, "");
-    EXPECT_FALSE(contains(result.console, "[COMMANDS]")) << result.console;
+    EXPECT_TRUE(contains(result.console, "[COMMANDS] 0 command(s)")) << result.console;
 
     H5::H5File file(result.output_dir + "/commands_RUN_00001.hdf5", H5F_ACC_RDONLY);
     EXPECT_TRUE(file.nameExists("/sim"));
     EXPECT_FALSE(file.nameExists("/cmds"));
 }
 
-TEST(Commands, CommandReportFollowsTheIoReportSetting) {
+TEST(Commands, CommandReportHasItsOwnSetting) {
     SimResult result = run_sim("sim_quiet", manifest_app("gyro", "SensorApp", 1), false);
 
     EXPECT_EQ(result.error, "");
+    EXPECT_TRUE(contains(result.console, "[IO REGISTRY]")) << result.console;
     EXPECT_FALSE(contains(result.console, "[COMMANDS]")) << result.console;
 }
 

@@ -32,9 +32,11 @@ private:
     void add_manifest_apps(const AppManifest& app_manifest, const AppClassList& available_apps, const std::string& manifest_path);
     void sort_apps_by_priority();
     void load_app_config_files();
-    void add_app_connections(const AppConnections& app_connections);
-    void check_connections_against_disabled_apps() const;
+    void add_app_connections(const AppConnections& app_connections, ErrorReport& disabled_app_report);
+    bool app_is_disabled(const std::string& app_name) const;
     void validate_apps();
+    void validate_rates();
+    void validate_io();
     void validate_commands();
     void run_monte_carlo_batch();
     static bool compare_by_priority(const SimAppPrototype& app_A, const SimAppPrototype& app_B);
@@ -70,7 +72,8 @@ private:
 
     bool print_hdf5_file_tree;
     bool print_file_attributes;
-    bool print_io_report;
+    bool print_app_io;
+    bool print_app_cmds;
 
     uint8_t sim_stats_report_level;
 

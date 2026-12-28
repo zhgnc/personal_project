@@ -78,7 +78,7 @@ static std::string sim_config(const std::string& name, const std::string& manife
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\nsimulation_rate_hz: 5.0\n"
         "number_of_monte_carlo_runs: 3\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
-        "print_io_report: false\nsim_stats_report_level: 1\n"
+        "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"" + name + "\"\nlogging_file_save_directory: \"" + dir + "/" + name + "_out\"\n"
         "app_manifest: \"" + manifest_path + "\"\n");
 }
@@ -117,20 +117,23 @@ TEST(AppManifest, AllChecks) {
     }
     {
         write_file("disabled/sub.yaml", "input_mapping:\n  - { input_port_name: value, from_app_name: pub, from_port_name: value }\napp_config: {}\n");
+        write_file("disabled/sub_2.yaml", "input_mapping:\n  - { input_port_name: value, from_app_name: pub, from_port_name: value }\napp_config: {}\n");
         std::string manifest = write_file("disabled/manifest.yaml",
             "apps:\n"
+            "  - { name: sub_2, class: Subscriber, enabled: true, priority: 3, execution_rate_hz: 1.0, tlm_level: off, tlm_rate_hz: 1.0, config_file: sub_2.yaml }\n"
             "  - { name: sub, class: Subscriber, enabled: true, priority: 2, execution_rate_hz: 1.0, tlm_level: off, tlm_rate_hz: 1.0, config_file: sub.yaml }\n"
             "  - { name: pub, class: Publisher, enabled: false, priority: 1, execution_rate_hz: 5.0, tlm_level: off, tlm_rate_hz: 1.0, config_file: pub.yaml }\n");
         SimManager manager(sim_config("disabled", manifest), available_apps);
         std::string message;
         try { manager.run(); } catch (const IoWiringError& error) { message = error.what(); }
-        expect(contains(message, "sub.yaml:2: sub.value: Source app 'pub' is disabled in the app manifest"),
-               "a connection to a disabled app says so");
+        expect(contains(message, "sub.yaml:2: sub.value: Source app 'pub' is disabled in the app manifest") &&
+               contains(message, "sub_2.yaml:2: sub_2.value: Source app 'pub' is disabled in the app manifest"),
+               "every connection to a disabled app is reported at once");
     }
     {
         std::string config = write_file("no_key_sim.yaml", "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\n"
             "simulation_rate_hz: 5.0\nnumber_of_monte_carlo_runs: 1\nnumber_of_threads: 1\ninitial_random_seed: 0\n"
-            "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\nprint_io_report: false\n"
+            "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\nprint_app_io: false\nprint_app_cmds: false\n"
             "sim_stats_report_level: 1\nbase_logging_file_name: \"x\"\nlogging_file_save_directory: \"" + dir + "\"\n");
         std::string message;
         try { SimManager manager(config, available_apps); } catch (const std::exception& error) { message = error.what(); }

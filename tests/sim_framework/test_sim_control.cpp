@@ -35,7 +35,7 @@ static std::string sim_config(const std::string& name, const std::string& manife
         "sim_start_time_sec: " + start_time_sec + "\nsim_stop_time_sec: " + stop_time_sec + "\nsimulation_rate_hz: " + rate_hz + "\n"
         "number_of_monte_carlo_runs: " + std::to_string(runs) + "\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
-        "print_io_report: false\nsim_stats_report_level: 1\n"
+        "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"" + name + "\"\nlogging_file_save_directory: \"" + dir + "/" + name + "_out\"\n"
         "app_manifest: \"" + manifest_path + "\"\n");
 }
