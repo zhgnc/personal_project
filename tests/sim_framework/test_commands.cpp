@@ -13,29 +13,6 @@
 #include <string>
 #include <vector>
 
-// Sends commands from step() and teardown(), like a script would. Outside the namespace because
-// CommandDeclarations names it as a friend
-class SendingTestApp : public SimAppBase {
-public:
-    SendingTestApp(const std::string& name, int priority, const std::string& config_file) : SimAppBase(name, priority, config_file) {}
-    CommandRegistry* registry = nullptr;
-    int steps = 0;
-    void configure_model(ConfigDeclarations&) override {}
-    void declare_io(IoDeclarations&) override {}
-    void declare_commands(CommandDeclarations& cmd) override {
-        registry = &cmd.wrapped_registry;
-        cmd.def("accept", [] { return true; });
-        cmd.def("reject", [] { return false; });
-    }
-    void initialize(SimControl&) override {}
-    void step(SimControl&) override {
-        steps++;
-        if (steps == 2) { registry->send_command("sender.accept", {}); registry->send_command("sender.reject", {}); }
-        if (steps == 4) { registry->send_command("sender.accept", {}); }
-    }
-    void teardown(SimControl&) override { registry->send_command("sender.reject", {}); }
-};
-
 namespace command_tests {
 
 static bool contains(const std::string& text, const std::string& piece) {
@@ -643,6 +620,83 @@ TEST(Commands, EventDatasetsAreSeparateFromRateDatasets) {
     EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/other/value").size(), 0u) << "log_event() only logs its own group";
 }
 
+// ---- Sent during a real run ----
+
+// Gets a run's private command registry, which nothing outside the run can reach until scripts can
+// send commands. C++ allows a private member to be named in an explicit template instantiation
+CommandRegistry& registry_of(SimSingleRun& run);
+
+template<std::unique_ptr<CommandRegistry> SimSingleRun::* registry_member>
+struct RegistryAccess {
+    friend CommandRegistry& registry_of(SimSingleRun& run) { return *(run.*registry_member); }
+};
+
+template struct RegistryAccess<&SimSingleRun::command_registry>;
+
+// Sends commands from step() and teardown(), like a script would
+class SendingApp : public CommandOnlyApp {
+public:
+    SendingApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
+    SimSingleRun* run = nullptr;
+    int steps         = 0;
+    void declare_commands(CommandDeclarations& cmd) override {
+        cmd.def("accept", [] { return true; });
+        cmd.def("reject", [] { return false; });
+    }
+    void step(SimControl&) override {
+        steps++;
+        if (steps == 2) { registry_of(*run).send_command("sender.accept", {}); registry_of(*run).send_command("sender.reject", {}); }
+        if (steps == 4) { registry_of(*run).send_command("sender.accept", {}); }
+    }
+    void teardown(SimControl&) override { registry_of(*run).send_command("sender.reject", {}); }
+};
+
+TEST(Commands, CommandsSentDuringARunAreLoggedUntilItEnds) {
+    std::string dir = test_folder("sending");
+    std::ofstream(dir + "/app.yaml") << "input_mapping: []\napp_config: {}\n";
+
+    std::unique_ptr<SendingApp> app = std::make_unique<SendingApp>("sender", 1, dir + "/app.yaml");
+    SendingApp* app_in_run          = app.get(); // The run owns the app from here on
+
+    SimSingleRunConfig config;
+    config.apps[0]                           = std::move(app);
+    config.app_count                         = 1;
+    config.tlm_settings[0].rate_hz           = 1.0;
+    config.tlm_settings[0].execution_rate_hz = 5.0;
+    config.output_directory                  = dir;
+    config.base_logging_file_name            = "sending";
+    config.start_time_sec                    = 0.0;
+    config.stop_time_sec                     = 1.0;
+    config.sim_rate_hz                       = 5.0;
+    config.run_number                        = 1;
+    config.total_mc_runs                     = 1;
+    config.initial_random_seed               = 0;
+    config.print_hdf5_file_tree              = false;
+    config.print_file_attributes             = false;
+
+    SimSingleRun run(std::move(config));
+    app_in_run->run = &run;
+
+    testing::internal::CaptureStdout();
+    run.run();
+    testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(error_from_sending(registry_of(run), "sender.accept", args()), "[COMMANDS] Command 'sender.accept' was sent after the run ended");
+
+    std::string file_path = dir + "/sending_RUN_00001.hdf5";
+    EXPECT_EQ(read_command_names(file_path, "/cmds/cmd_name"),
+              std::vector<std::string>({"sender.accept", "sender.reject", "sender.accept", "sender.reject"}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_accept_count"), std::vector<uint64_t>({1, 1, 2, 2}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_reject_count"), std::vector<uint64_t>({0, 1, 1, 2}));
+
+    std::vector<double> times = read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec");
+    ASSERT_EQ(times.size(), 4u);
+    EXPECT_EQ(times[0], 0.2);
+    EXPECT_EQ(times[1], 0.2);
+    EXPECT_EQ(times[2], 0.6);
+    EXPECT_GE(times[3], 1.0) << "sent from teardown()";
+}
+
 // ---- Through SimManager ----
 
 struct SimResult {
@@ -672,7 +726,6 @@ static SimResult run_sim(const std::string& name, const std::string& manifest_ap
         make_app_class_factory<SensorApp>("SensorApp"),
         make_app_class_factory<NoCommandsApp>("NoCommandsApp"),
         make_app_class_factory<BadNamesApp>("BadNamesApp"),
-        make_app_class_factory<SendingTestApp>("SendingTestApp"),
     };
 
     testing::internal::CaptureStdout();
@@ -704,60 +757,6 @@ TEST(Commands, SimWithCommandsHasALogInEveryRun) {
         EXPECT_EQ(read_command_names(result.output_dir + file_name, "/cmds/cmd_name").size(), 0u);
         EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.output_dir + file_name, "/cmds/cmd_accept_count").size(), 0u);
     }
-}
-
-TEST(Commands, CommandsSentDuringARunAreLoggedWithTheSimTime) {
-    SimResult result = run_sim("sim_sending", manifest_app("sender", "SendingTestApp", 1), false);
-
-    EXPECT_EQ(result.error, "");
-
-    for (const char* file_name : {"/commands_RUN_00001.hdf5", "/commands_RUN_00002.hdf5"}) {
-        std::string file_path = result.output_dir + file_name;
-
-        EXPECT_EQ(read_command_names(file_path, "/cmds/cmd_name"),
-                  std::vector<std::string>({"sender.accept", "sender.reject", "sender.accept", "sender.reject"}));
-        EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_accept_count"), std::vector<uint64_t>({1, 1, 2, 2}));
-        EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_reject_count"), std::vector<uint64_t>({0, 1, 1, 2}));
-
-        std::vector<double> times = read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec");
-        ASSERT_EQ(times.size(), 4u);
-        EXPECT_EQ(times[0], 0.2);
-        EXPECT_EQ(times[1], 0.2);
-        EXPECT_EQ(times[2], 0.6);
-        EXPECT_GE(times[3], 1.0) << "sent from teardown()";
-    }
-}
-
-TEST(Commands, SendingAfterTheRunEndedIsAnError) {
-    std::string dir = test_folder("sim_ended");
-    std::ofstream(dir + "/app.yaml") << "input_mapping: []\napp_config: {}\n";
-
-    std::unique_ptr<SendingTestApp> app = std::make_unique<SendingTestApp>("sender", 1, dir + "/app.yaml");
-    SendingTestApp* app_in_run          = app.get(); // The run owns the app from here on
-
-    SimSingleRunConfig config;
-    config.apps[0]                           = std::move(app);
-    config.app_count                         = 1;
-    config.tlm_settings[0].rate_hz           = 1.0;
-    config.tlm_settings[0].execution_rate_hz = 5.0;
-    config.output_directory                  = dir;
-    config.base_logging_file_name            = "ended";
-    config.start_time_sec                    = 0.0;
-    config.stop_time_sec                     = 1.0;
-    config.sim_rate_hz                       = 5.0;
-    config.run_number                        = 1;
-    config.total_mc_runs                     = 1;
-    config.initial_random_seed               = 0;
-    config.print_hdf5_file_tree              = false;
-    config.print_file_attributes             = false;
-
-    testing::internal::CaptureStdout();
-    SimSingleRun run(std::move(config));
-    run.run();
-    testing::internal::GetCapturedStdout();
-
-    EXPECT_EQ(error_from_sending(*app_in_run->registry, "sender.accept", args()),
-              "[COMMANDS] Command 'sender.accept' was sent after the run ended");
 }
 
 TEST(Commands, SimWithoutCommandsHasNoLog) {
