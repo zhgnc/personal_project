@@ -1,7 +1,7 @@
 #ifndef APP_CLASS_LIST_HPP
 #define APP_CLASS_LIST_HPP
 
-// C++ cannot look up a class from a string, so a project lists every
+// C++ cannot look up a class from a string, so a project lists every C++
 // class the sim may use with string name so that the code can find it
 //
 //   AppClassList available_apps = {
@@ -11,8 +11,9 @@
 //
 //   SimManager sim(path_to_sim_config, available_apps);
 //
-// LuaScriptApp, the class that runs Lua scripts, is part of the framework, so the manifest can
-// use it without listing it here. No script runs unless the manifest has one
+// Lua scripts (LuaScriptApp) do not have to be listed in AppClassList because 
+// Lua scripts are automatically created and used by the framework when they 
+// are added to the app_manifest.yaml file
 
 #include <array>
 #include <cstddef>
