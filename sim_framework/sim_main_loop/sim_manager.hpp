@@ -41,9 +41,12 @@ private:
     void run_monte_carlo_batch();
     static bool compare_by_priority(const SimAppPrototype& app_A, const SimAppPrototype& app_B);
     void thread_job();
+    SimRunStats execute_single_run(std::size_t run_number);
     void display_sorted_app_info();
     void record_run_stats(const SimRunStats& run_stats);
+    void record_failed_run(std::size_t run_number, const std::string& message);
     void display_run_summary();
+    void report_failed_runs();
     SimSingleRunConfig build_single_run_config(std::size_t run_number);
 
     // ---------------- App prototype storage ----------------
@@ -94,6 +97,10 @@ private:
 
     std::array<std::string, SimConfig::max_app_number> early_stop_reports;
     std::size_t early_stop_report_count;
+
+    std::array<std::string, SimConfig::max_app_number> failed_run_reports;
+    std::size_t failed_run_report_count;
+    std::size_t failed_run_count;
 };
 
 #endif

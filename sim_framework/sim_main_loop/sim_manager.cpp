@@ -26,6 +26,8 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     completed_run_count        = 0;
     reached_stop_time_count    = 0;
     early_stop_report_count    = 0;
+    failed_run_report_count    = 0;
+    failed_run_count           = 0;
     num_threads_used           = 0;
     total_sim_time_sec         = 0.0;
     total_run_wall_clock_sec   = 0.0;
@@ -54,6 +56,7 @@ void SimManager::run() {
     validate_apps();
     run_monte_carlo_batch();
     display_run_summary();
+    report_failed_runs();
 }
 
 // Creates thread pool and runs all MC simulations
@@ -269,7 +272,7 @@ void SimManager::validate_commands() {
 // executes it, and then returns for another run until no work remains.
 void SimManager::thread_job() {
     while (true) {
-        SimSingleRunConfig single_run_config;
+        std::size_t run_number = 0;
 
         { // Used to scope std::lock_guard
         std::lock_guard<std::mutex> lock(mutex);
@@ -278,15 +281,47 @@ void SimManager::thread_job() {
             return;
         }
 
-        single_run_config  = build_single_run_config(current_run_number);
+        run_number         = current_run_number;
         current_run_number = current_run_number + 1;
 
         } // mutex is automatically unlocked here because std::lock_guard goes out of scope
 
-        SimSingleRun single_run(std::move(single_run_config));
-        SimRunStats run_stats = single_run.run();
+        // An exception that leaves a thread ends the whole program, so a run that fails is
+        // recorded here and the other runs carry on. H5::Exception is not a std::exception
+        try {
+            record_run_stats(execute_single_run(run_number));
+        } catch (const H5::Exception& exception) {
+            record_failed_run(run_number, "HDF5 error in " + exception.getFuncName() + ": " + exception.getDetailMsg());
+        } catch (const std::exception& exception) {
+            record_failed_run(run_number, exception.what());
+        } catch (...) {
+            record_failed_run(run_number, "Unknown exception");
+        }
+    }
+}
 
-        record_run_stats(run_stats);
+SimRunStats SimManager::execute_single_run(std::size_t run_number) {
+    SimSingleRunConfig single_run_config;
+
+    { // Used to scope std::lock_guard
+    std::lock_guard<std::mutex> lock(mutex);
+
+    single_run_config = build_single_run_config(run_number);
+    }
+
+    SimSingleRun single_run(std::move(single_run_config));
+
+    return single_run.run();
+}
+
+void SimManager::record_failed_run(std::size_t run_number, const std::string& message) {
+    std::lock_guard<std::mutex> lock(mutex);
+
+    failed_run_count = failed_run_count + 1;
+
+    if (failed_run_report_count < SimConfig::max_app_number) {
+        failed_run_reports[failed_run_report_count] = "Run #" + std::to_string(run_number) + " failed: " + message;
+        failed_run_report_count = failed_run_report_count + 1;
     }
 }
 
@@ -381,6 +416,28 @@ void SimManager::display_run_summary() {
     if (early_stopped_count > early_stop_report_count) {
         std::cout << "      |- (only the first " << early_stop_report_count << " early-stop reports are stored)\n";
     }
+}
+
+// Printed at every report level. Throws so that a batch with a failed run never looks like a success
+void SimManager::report_failed_runs() {
+    if (failed_run_count == 0) {
+        return;
+    }
+
+    std::cout << "\n[SimManager] " << failed_run_count << " of " << num_mc_runs << " run(s) FAILED\n";
+
+    for (std::size_t i = 0; i < failed_run_report_count; i++) {
+        std::cout << "  |- " << failed_run_reports[i] << "\n";
+    }
+
+    if (failed_run_count > failed_run_report_count) {
+        std::cout << "  |- (only the first " << failed_run_report_count << " failed-run reports are stored)\n";
+    }
+
+    std::cout << std::flush;
+
+    throw std::runtime_error("[SimManager] " + std::to_string(failed_run_count) + " of " + std::to_string(num_mc_runs) +
+                             " run(s) failed. First failure: " + failed_run_reports[0]);
 }
 
 SimSingleRunConfig SimManager::build_single_run_config(std::size_t run_number) {
