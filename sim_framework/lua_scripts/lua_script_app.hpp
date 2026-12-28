@@ -7,7 +7,7 @@
 //
 //   - { name: pointing_script, class: LuaScriptApp, enabled: true, priority: 1, execution_rate_hz: 5.0 }
 //
-// The script is plain Lua with four more functions:
+// The script is plain Lua, without random numbers, the clock or files, and with four more functions:
 //
 //   cmd("app.command", ...)                         send a command now
 //   cmd_sim_time(sim_time_sec, "app.command", ...)  send it at this sim time, or now if it has passed
@@ -63,7 +63,7 @@ public:
     void check_script(ErrorReport& report) const;
     void start_run(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number);
 
-    void configure_model(ConfigDeclarations& config) override;
+    void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations&) override {}
     void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
@@ -73,7 +73,6 @@ public:
 private:
     std::shared_ptr<const LuaScript> script;
     std::unique_ptr<LuaScriptRun> script_run;
-    uint64_t random_seed = 0;
 };
 
 #endif

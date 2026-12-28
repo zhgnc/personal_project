@@ -157,7 +157,12 @@ void SimManager::load_app_config_files() {
     ErrorReport disabled_app_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        SimAppBase& app      = *app_prototypes[i].prototype;
+        bool app_is_a_script = dynamic_cast<const LuaScriptApp*>(&app) != nullptr;
+
+        if (app_is_a_script == true) { // The only app without a config file
+            continue;
+        }
 
         ConnectionYamlParser parser(app.name(), app.config_file());
         AppConnections app_connections = parser.parse_input_mapping();

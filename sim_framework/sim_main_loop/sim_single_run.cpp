@@ -90,7 +90,11 @@ void SimSingleRun::setup() {
                                                   sim_port.sim_step_count);
 
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].configure_app(initial_seed, run_number);
+        bool app_is_a_script = dynamic_cast<const LuaScriptApp*>(apps[i].get()) != nullptr;
+
+        if (app_is_a_script == false) { // The only app without a config file
+            app_runners[i].configure_app(initial_seed, run_number);
+        }
     }
 
     setup_io();

@@ -6,8 +6,8 @@
 // procedure while the sim keeps stepping around it.
 //
 // Only the parts of Lua that give the same answer every time are available. `os`, `io`,
-// `debug`, `load`, `loadfile` and `dofile` are left out: they read the clock, end the whole
-// program, or run code that is not in the script. math.random() is seeded by the run.
+// `debug`, `load`, `loadfile`, `dofile` and math.random() are left out: they read the clock, end
+// the whole program, run code that is not in the script, or change from run to run.
 
 #include <cstdint>
 #include <memory>
@@ -22,13 +22,13 @@
 class LuaScriptRun {
 public:
     LuaScriptRun(const LuaScript& script_to_run, const std::string& script_app_name, CommandRegistry& command_registry,
-                 const IoRegistry& telemetry_registry, const double& current_sim_time_sec, uint64_t current_run_number, uint64_t random_seed);
+                 const IoRegistry& telemetry_registry, const double& current_sim_time_sec, uint64_t current_run_number);
     ~LuaScriptRun();
 
     std::string step(); // Empty, or the error that ended the script
 
 private:
-    void open_libraries(uint64_t random_seed);
+    void open_libraries();
 
     // What a script can call. A Lua error, or a wait, jumps out of these without destroying their
     // C++ objects, so they have none: text is kept in `message` and send_command() does the C++ work

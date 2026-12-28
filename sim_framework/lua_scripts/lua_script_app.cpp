@@ -18,11 +18,7 @@ void LuaScriptApp::check_script(ErrorReport& report) const {
 }
 
 void LuaScriptApp::start_run(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number) {
-    script_run = std::make_unique<LuaScriptRun>(*script, name(), command_registry, io_registry, sim_time_sec, run_number, random_seed);
-}
-
-void LuaScriptApp::configure_model(ConfigDeclarations& config) {
-    random_seed = config.get_seed(1);
+    script_run = std::make_unique<LuaScriptRun>(*script, name(), command_registry, io_registry, sim_time_sec, run_number);
 }
 
 void LuaScriptApp::step(SimControl& sim_ctrl) {
