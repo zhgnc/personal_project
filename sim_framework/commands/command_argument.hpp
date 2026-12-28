@@ -42,7 +42,7 @@ CommandArgumentType describe_argument(const std::string& type_name, std::size_t 
 
 template<typename T>
 struct CommandArgument {
-    static_assert(std::is_arithmetic_v<T> == true, "Command arguments must be numbers, bools, or math types (vector, matrix, quat, rot_vec)");
+    static_assert(std::is_arithmetic_v<T> == true, "Command arguments must be a number, bool, vector, matrix, or quat");
 
     static CommandArgumentType describe() { return describe_argument<T>(PortTypeName<T>::get(), 1, 1); }
 
@@ -86,9 +86,6 @@ struct CommandArgument<vector<E, N>> : ColumnArgument<vector<E, N>, E, N> {};
 
 template<typename E>
 struct CommandArgument<quat<E>> : ColumnArgument<quat<E>, E, 4> {};
-
-template<typename E>
-struct CommandArgument<rot_vec<E>> : ColumnArgument<rot_vec<E>, E, 3> {};
 
 // Made once for each list of argument types, then only read, so every run can share it
 template<typename... Arguments>

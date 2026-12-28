@@ -136,7 +136,6 @@ public:
     vector<int, 2> an_int_vector;
     matrix<double, 2, 3> a_matrix;
     quat<double> a_quat;
-    rot_vec<double> a_rot_vec;
     std::vector<double> ten;
     void declare_commands(CommandDeclarations& cmd) override {
         cmd.def("set_double",     [this](double value)  { a_double = value; calls++; return true; });
@@ -149,7 +148,6 @@ public:
         cmd.def("set_int_vector", [this](const vector<int, 2>& value)       { an_int_vector = value; calls++; return true; });
         cmd.def("set_matrix",     [this](const matrix<double, 2, 3>& value) { a_matrix      = value; calls++; return true; });
         cmd.def("set_quat",       [this](const quat<double>& value)         { a_quat        = value; calls++; return true; });
-        cmd.def("set_rot_vec",    [this](const rot_vec<double>& value)      { a_rot_vec     = value; calls++; return true; });
         cmd.def("set_mixed",      [this](int index, bool enabled, const vector<double, 3>& value) {
             an_int   = index;
             a_bool   = enabled;
@@ -276,10 +274,8 @@ TEST(Commands, ConvertsEveryArgumentType) {
 
     EXPECT_TRUE(registry->send_command("app.set_vector",     args({list({1.0, 2.0, 3.0})})));
     EXPECT_TRUE(registry->send_command("app.set_int_vector", args({list({4.0, 5.0})})));
-    EXPECT_TRUE(registry->send_command("app.set_rot_vec",    args({list({0.1, 0.2, 0.3})})));
     for (std::size_t i = 0; i < 3; i++) {
-        EXPECT_EQ(app.a_vector(i),  1.0 + static_cast<double>(i));
-        EXPECT_EQ(app.a_rot_vec(i), std::vector<double>({0.1, 0.2, 0.3})[i]);
+        EXPECT_EQ(app.a_vector(i), 1.0 + static_cast<double>(i));
     }
     EXPECT_EQ(app.an_int_vector(0), 4);
     EXPECT_EQ(app.an_int_vector(1), 5);
@@ -487,7 +483,7 @@ TEST(Commands, ReportListsEverySignature) {
     add_app(*registry, app);
 
     std::string report = registry->command_report();
-    EXPECT_TRUE(contains(report, "[COMMANDS] 15 command(s)")) << report;
+    EXPECT_TRUE(contains(report, "[COMMANDS] 14 command(s)")) << report;
     EXPECT_TRUE(contains(report, "    gyro.set_noise(double)\n")) << report;
     EXPECT_TRUE(contains(report, "    gyro.reset()\n")) << report;
     EXPECT_TRUE(contains(report, "    app.set_mixed(int32_t, bool, vector<double, 3>)\n")) << report;
