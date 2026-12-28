@@ -13,8 +13,8 @@ LuaScriptApp::LuaScriptApp(const LuaScriptApp& other) : SimAppBase(other), scrip
 
 LuaScriptApp::~LuaScriptApp() = default;
 
-void LuaScriptApp::check_script(const CommandRegistry& registry, ErrorReport& report) const {
-    script->check(registry, report);
+void LuaScriptApp::check_script(const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const {
+    script->check(command_registry, io_registry, report);
 }
 
 void LuaScriptApp::start_run(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number) {

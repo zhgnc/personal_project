@@ -208,9 +208,13 @@ bool SimManager::app_is_disabled(const std::string& app_name) const {
 // Checks every app once on the prototypes before any thread starts, so a mistake
 // stops the batch with one error instead of failing in every worker thread
 void SimManager::validate_apps() {
+    std::unique_ptr<IoRegistry> io_registry           = std::make_unique<IoRegistry>();
+    std::unique_ptr<CommandRegistry> command_registry = std::make_unique<CommandRegistry>();
+
     validate_rates();
-    validate_io();
-    validate_commands();
+    validate_io(*io_registry);
+    validate_commands(*command_registry);
+    validate_scripts(*command_registry, *io_registry);
 }
 
 void SimManager::validate_rates() {
@@ -222,65 +226,59 @@ void SimManager::validate_rates() {
 }
 
 // Same steps as SimSingleRun::setup_io(), on a registry that is thrown away
-void SimManager::validate_io() {
-    std::unique_ptr<IoRegistry> io_registry = std::make_unique<IoRegistry>();
-
+void SimManager::validate_io(IoRegistry& io_registry) {
     for (std::size_t i = 0; i < app_count; i++) {
         SimAppBase& app = *app_prototypes[i].prototype;
 
-        io_registry->add_app(app.name());
+        io_registry.add_app(app.name());
 
-        IoDeclarations io(*io_registry);
+        IoDeclarations io(io_registry);
         app.declare_io(io); // User defined code
     }
 
     SimPort sim_port;
-    sim_port.declare(*io_registry);
+    sim_port.declare(io_registry);
 
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];
 
-        io_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name, spec.scaling_factor);
+        io_registry.connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name, spec.scaling_factor);
     }
 
-    io_registry->resolve_and_validate();
+    io_registry.resolve_and_validate();
 
     if (print_app_io == true) {
-        std::cout << io_registry->io_report() << "\n";
+        std::cout << io_registry.io_report() << "\n";
     }
 }
 
 // Same steps as SimSingleRun::setup_commands(), on a registry that is thrown away
-void SimManager::validate_commands() {
-    std::unique_ptr<CommandRegistry> command_registry = std::make_unique<CommandRegistry>();
-
+void SimManager::validate_commands(CommandRegistry& command_registry) {
     for (std::size_t i = 0; i < app_count; i++) {
         SimAppBase& app = *app_prototypes[i].prototype;
 
-        command_registry->add_app(app.name());
+        command_registry.add_app(app.name());
 
-        CommandDeclarations cmd(*command_registry);
+        CommandDeclarations cmd(command_registry);
         app.declare_commands(cmd); // User defined code
     }
 
-    command_registry->throw_if_errors();
+    command_registry.throw_if_errors();
 
     if (print_app_cmds == true) {
-        std::cout << command_registry->command_report() << "\n";
+        std::cout << command_registry.command_report() << "\n";
     }
-
-    validate_scripts(*command_registry);
 }
 
-// Every command a script can send is checked now, not when the script gets to it
-void SimManager::validate_scripts(const CommandRegistry& command_registry) {
+// Every command and telemetry point a script uses is checked now, not when the script gets to it
+void SimManager::validate_scripts(const CommandRegistry& command_registry, const IoRegistry& io_registry) {
     ErrorReport script_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
         const LuaScriptApp* script_app = dynamic_cast<const LuaScriptApp*>(app_prototypes[i].prototype.get());
 
         if (script_app != nullptr) {
-            script_app->check_script(command_registry, script_report);
+            script_app->check_script(command_registry, io_registry, script_report);
         }
     }
 

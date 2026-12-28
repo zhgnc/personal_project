@@ -387,14 +387,20 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
         {"cmd('gyro.set_gains', {{1, 2, 3}, {4}})", "Argument 1 of 'gyro.set_gains' is a matrix whose rows are not all lists of the same length"},
         {"cmd('gyro.set_gains', {{1, 2}, {3, 4}, {5, 6}})", "must be matrix<double, 2, 3>, got a 3x2 matrix of numbers"},
         {"cmd('gyro.set_mixed', x, y, 3)",         "Argument 3 must be bool, got a number"},
-        {"cmd(name)",                              "script.lua:2: The command's name must be written in quotes, as cmd(\"app_name.command_name\", ...)"},
-        {"cmd('gyro.' .. 'reset')",                "The command's name must be written in quotes"},
-        {"cmd()",                                  "The command's name must be written in quotes"},
+        {"cmd(name)",                              "script.lua:2: The name must be written in quotes, as cmd(\"app_name.command_name\", ...)"},
+        {"cmd('gyro.' .. 'reset')",                "The name must be written in quotes"},
+        {"cmd()",                                  "The name must be written in quotes"},
         {"cmd_sim_time('gyro.reset')",             "cmd_sim_time() takes a sim time in seconds first, got 'gyro.reset'"},
-        {"cmd_sim_time(5.0)",                      "The command's name must be written in quotes, as cmd_sim_time(sim_time_sec, \"app_name.command_name\", ...)"},
+        {"cmd_sim_time(5.0)",                      "The name must be written in quotes, as cmd_sim_time(sim_time_sec, \"app_name.command_name\", ...)"},
         {"cmd_sim_time({}, 'gyro.reset')",         "cmd_sim_time() takes a sim time in seconds first, got {}"},
         {"cmd_sim_time(x, 'gyro.rest')",           "script.lua:2: There is no command 'gyro.rest'"},
         {"pcall(cmd, 'gyro.reset')",               "script.lua:2: 'cmd' can only be called directly"},
+        {"get_tlm('gyro.nois')",                   "script.lua:2: There is no telemetry point 'gyro.nois' (telemetry of 'gyro': noise, drawn, angle_deg"},
+        {"if false then x = get_tlm('gryo.noise') end", "script.lua:2: There is no telemetry point 'gryo.noise': No enabled app is named 'gryo'"},
+        {"cmd('gyro.set_noise', get_tlm('imu.nope'))", "script.lua:2: There is no telemetry point 'imu.nope'"},
+        {"get_tlm('gyro.reset')",                  "script.lua:2: There is no telemetry point 'gyro.reset'"},
+        {"get_tlm(name)",                          "script.lua:2: The name must be written in quotes, as get_tlm(\"app_name.tlm_name\")"},
+        {"local read = get_tlm",                   "script.lua:2: 'get_tlm' can only be called directly, as get_tlm("},
         {"local send = cmd",                       "script.lua:2: 'cmd' can only be called directly"},
         {"function cmd() end",                     "script.lua:2: 'cmd' is already the name of a sim function"},
         {"print(cmd('gyro.reset'), cmd('a.b'))",   "script.lua:2: There is no command 'a.b'"},
@@ -463,10 +469,7 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"cmd_sim_time(0.6, 'gyro.fail')",        "script.lua:3: [COMMANDS] Command 'gyro.fail' failed: sensor is off"},
         {"cmd_sim_time(x / 0, 'gyro.reset')",     "is not a time in seconds"},
         {"cmd_sim_time(nothing, 'gyro.reset')",   "script.lua:3: bad argument #1 to 'cmd_sim_time' (number expected, got nil)"},
-        {"get_tlm('gyro.nois')",                  "script.lua:3: There is no telemetry point 'gyro.nois' (telemetry of 'gyro': noise, drawn, angle_deg"},
-        {"get_tlm('gryo.noise')",                 "script.lua:3: There is no telemetry point 'gryo.noise': No enabled app is named 'gryo'"},
-        {"get_tlm('gyro')",                       "script.lua:3: There is no telemetry point 'gyro' (telemetry of 'gyro'"},
-        {"get_tlm()",                             "script.lua:3: bad argument #1 to 'get_tlm' (string expected, got no value)"},
+        {"_G['get_tlm']('gyro.nois')",            "script.lua:3: There is no telemetry point 'gyro.nois' (telemetry of 'gyro': noise, drawn, angle_deg"},
         {"if get_tlm('gyro.bias') > 1 then end",  "script.lua:3: attempt to compare number with table"},
         {"wait()",                                "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
         {"wait(-1)",                              "script.lua:3: wait() cannot wait -1.0 seconds"},
@@ -513,7 +516,7 @@ TEST(LuaScripts, FailedScriptEndsOnlyItsOwnRun) {
 // Lua runs __gc when it closes, after the log is finished. The long text lets a memory checker see a late use of it
 TEST(LuaScripts, CommandsAfterTheRunAreNotSent) {
     SimResult result = run_sim("closing", {{"script.lua",
-        "KEEP = setmetatable({}, {__gc = function() pcall(get_tlm, 'gyro.noise') cmd('gyro.reset') end})\n"
+        "KEEP = setmetatable({}, {__gc = function() pcall(function() get_tlm('gyro.noise') end) cmd('gyro.reset') end})\n"
         "print('text that is too long to be stored inside a std::string')\ncmd('imu.reset')\n"}});
 
     EXPECT_EQ(result.error, "") << result.console;

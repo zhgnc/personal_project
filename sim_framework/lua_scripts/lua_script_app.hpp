@@ -61,7 +61,7 @@ public:
     ~LuaScriptApp() override;
 
     // Called by the framework, because apps cannot send commands
-    void check_script(const CommandRegistry& registry, ErrorReport& report) const;
+    void check_script(const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const;
     void start_run(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number);
 
     void configure_model(ConfigDeclarations& config) override;

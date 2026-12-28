@@ -123,7 +123,7 @@ bool LuaScript::has_module(const std::string& module_name) const {
     return false;
 }
 
-void LuaScript::check(const CommandRegistry& registry, ErrorReport& report) const {
+void LuaScript::check(const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const {
     report.record_errors_of(load_report);
 
     for (std::size_t i = 0; i < stored_file_count; i++) {
@@ -131,12 +131,12 @@ void LuaScript::check(const CommandRegistry& registry, ErrorReport& report) cons
         LuaToken previous;
 
         for (LuaToken token = tokenizer.next(); token.kind != LuaTokenKind::End; token = tokenizer.next()) {
-            bool sends_a_command = token.text == "cmd" || token.text == "cmd_sim_time";
-            bool is_field        = previous.text == "." || previous.text == ":";
-            bool is_redefined    = previous.text == "function";
-            previous             = token;
+            bool takes_a_name = token.text == "cmd" || token.text == "cmd_sim_time" || token.text == "get_tlm";
+            bool is_field     = previous.text == "." || previous.text == ":";
+            bool is_redefined = previous.text == "function";
+            previous          = token;
 
-            if (token.kind != LuaTokenKind::Word || sends_a_command == false || is_field == true) {
+            if (token.kind != LuaTokenKind::Word || takes_a_name == false || is_field == true) {
                 continue;
             }
 
@@ -145,18 +145,20 @@ void LuaScript::check(const CommandRegistry& registry, ErrorReport& report) cons
                 continue;
             }
 
-            check_call(files[i], token, tokenizer, registry, report);
+            check_call(files[i], token, tokenizer, command_registry, io_registry, report);
         }
     }
 }
 
 void LuaScript::check_call(const LuaFile& file, const LuaToken& function, const LuaTokenizer& after_function,
-                           const CommandRegistry& registry, ErrorReport& report) const {
+                           const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const {
     std::string function_name = std::string(function.text);
     std::string call_form     = "cmd(\"app_name.command_name\", ...)";
 
     if (function_name == "cmd_sim_time") {
         call_form = "cmd_sim_time(sim_time_sec, \"app_name.command_name\", ...)";
+    } else if (function_name == "get_tlm") {
+        call_form = "get_tlm(\"app_name.tlm_name\")";
     }
 
     LuaCallReader call(after_function);
@@ -164,7 +166,7 @@ void LuaScript::check_call(const LuaFile& file, const LuaToken& function, const 
 
     if (call.is_a_call() == false) {
         report.record_error(location(file, function.line) + "'" + function_name + "' can only be called directly, as " +
-                            call_form + ", so that the command can be checked");
+                            call_form + ", so that it can be checked");
         return;
     }
 
@@ -182,15 +184,22 @@ void LuaScript::check_call(const LuaFile& file, const LuaToken& function, const 
     }
 
     if (has_argument == false || argument.is_quoted_name == false) {
-        report.record_error(location(file, function.line) + "The command's name must be written in quotes, as " + call_form +
+        report.record_error(location(file, function.line) + "The name must be written in quotes, as " + call_form +
                             ", so that it can be checked");
         return;
     }
 
-    std::string argument_error = check_arguments(text_in_quotes(argument.text), call, registry);
+    std::string name = text_in_quotes(argument.text);
+    std::string error;
 
-    if (argument_error.empty() == false) {
-        report.record_error(location(file, function.line) + argument_error);
+    if (function_name != "get_tlm") {
+        error = check_arguments(name, call, command_registry);
+    } else if (io_registry.find_tlm(name) == nullptr) {
+        error = io_registry.unknown_tlm_message(name);
+    }
+
+    if (error.empty() == false) {
+        report.record_error(location(file, function.line) + error);
     }
 }
 

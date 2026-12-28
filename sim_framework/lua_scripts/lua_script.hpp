@@ -2,15 +2,16 @@
 #define LUA_SCRIPT_HPP
 
 // The text of one script and of every file it loads with require(), and the check that runs
-// before the sim starts. A misspelled command would otherwise stay hidden until the script
+// before the sim starts. A misspelled name would otherwise stay hidden until the script
 // reaches that line, which can be hours into a run or in only a few of the runs.
 //
 // The check reads the text instead of running it, so it needs to see each name:
-//   - cmd and cmd_sim_time are called directly, with the command's name in quotes
+//   - cmd, cmd_sim_time and get_tlm are called directly, with the name in quotes
 //   - require() is given a file name in quotes
 //
-// The command must exist, the number of arguments must match, and a value that is written out
-// (not computed) must be one the command takes. Computed values are checked when they are sent.
+// Every command and telemetry point must exist, the number of arguments must match, and a value
+// that is written out (not computed) must be one the command takes. Computed values are checked
+// when they are sent.
 //
 // Read once at startup and then never changed, so every run can share it.
 
@@ -21,6 +22,7 @@
 
 #include "../commands/command_registry.hpp"
 #include "../messaging/error_report.hpp"
+#include "../messaging/io_registry.hpp"
 #include "../sim_config.hpp"
 #include "lua_tokenizer.hpp"
 
@@ -35,7 +37,7 @@ public:
     explicit LuaScript(const std::string& path_to_script);
 
     // Records every problem in the script, including the ones found while reading it
-    void check(const CommandRegistry& registry, ErrorReport& report) const;
+    void check(const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const;
 
     const LuaFile& main_file() const { return files[0]; }
     const LuaFile& file_at(std::size_t index) const { return files[index]; }
@@ -47,7 +49,7 @@ private:
     bool has_module(const std::string& module_name) const;
 
     void check_call(const LuaFile& file, const LuaToken& function, const LuaTokenizer& after_function,
-                    const CommandRegistry& registry, ErrorReport& report) const;
+                    const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const;
     static std::string check_sim_time(const LuaArgumentText& argument);
     static std::string check_arguments(const std::string& command_name, const LuaCallReader& call, const CommandRegistry& registry);
 
