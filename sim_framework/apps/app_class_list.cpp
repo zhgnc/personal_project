@@ -12,7 +12,7 @@ AppClassList::AppClassList(std::initializer_list<AppClassFactory> listed_classes
                                                            "max_app_number", SimConfig::max_app_number));
     }
 
-    factories[0] = make_app_class_factory<LuaScriptApp>(LuaScriptApp::class_name); // Every project can run Lua scripts
+    factories[0] = AppClassFactory{LuaScriptApp::class_name, build_app_prototype<LuaScriptApp>}; // Every project can run Lua scripts
     count        = 1;
 
     for (const AppClassFactory& factory : listed_classes) {

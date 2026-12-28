@@ -3,7 +3,7 @@
 #include <sstream>
 #include <stdexcept>
 
-AppRunner::AppRunner(SimAppBase& app_to_run, double execution_rate_hz) {
+AppRunner::AppRunner(AppBase& app_to_run, double execution_rate_hz) {
     app         = &app_to_run;
     app_rate_hz = execution_rate_hz;
     app_dt_sec  = 1.0 / execution_rate_hz;

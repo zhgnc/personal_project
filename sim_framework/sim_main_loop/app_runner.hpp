@@ -2,18 +2,18 @@
 #define APP_RUNNER_HPP
 
 // Runs one app for SimSingleRun: checks its rates and config, configures it, wires its IO, and steps it on
-// schedule. Function does not live in SimAppBase so users cannot call any of it.
+// schedule. Function does not live in AppBase so users cannot call any of it.
 
 #include <cstdint>
 #include <string>
 
-#include "../apps/sim_app_base.hpp"
+#include "../apps/app_base.hpp"
 #include "sim_port.hpp"
 
 class AppRunner {
 public:
     AppRunner() = default; 
-    AppRunner(SimAppBase& app_to_run, double execution_rate_hz);
+    AppRunner(AppBase& app_to_run, double execution_rate_hz);
 
     void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
     void check_config();
@@ -34,7 +34,7 @@ private:
                                     double driving_rate_hz,
                                     uint64_t driving_dt_usec) const;
 
-    SimAppBase* app          = nullptr;
+    AppBase* app             = nullptr;
     double app_rate_hz       = 0.0;
     double app_dt_sec        = 0.0;
     uint64_t app_dt_usec     = 0;

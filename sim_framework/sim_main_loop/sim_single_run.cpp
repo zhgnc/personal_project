@@ -152,9 +152,7 @@ void SimSingleRun::setup_commands() {
     command_registry->throw_if_errors();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        if (tlm_settings[i].class_name == LuaScriptApp::class_name) { // Only scripts can send commands
-            dynamic_cast<LuaScriptApp&>(*apps[i]).start_run(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
-        }
+        apps[i]->start_script(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
     }
 
     if (command_registry->command_count() == 0) {

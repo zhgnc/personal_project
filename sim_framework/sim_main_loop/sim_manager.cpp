@@ -157,7 +157,7 @@ void SimManager::load_app_config_files() {
     ErrorReport disabled_app_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
 
         if (app_prototypes[i].tlm.class_name == LuaScriptApp::class_name) { // Scripts have no config file
             continue;
@@ -231,7 +231,7 @@ void SimManager::validate_io() {
     std::unique_ptr<IoRegistry> io_registry = std::make_unique<IoRegistry>();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
 
         io_registry->add_app(app.name());
 
@@ -260,7 +260,7 @@ void SimManager::validate_commands() {
     std::unique_ptr<CommandRegistry> command_registry = std::make_unique<CommandRegistry>();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
 
         command_registry->add_app(app.name());
 
@@ -279,9 +279,7 @@ void SimManager::validate_scripts() {
     ErrorReport script_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        if (app_prototypes[i].tlm.class_name == LuaScriptApp::class_name) {
-            dynamic_cast<LuaScriptApp&>(*app_prototypes[i].prototype).check_script(script_report);
-        }
+        app_prototypes[i].prototype->check_script(script_report);
     }
 
     script_report.throw_if_errors("[LUA SCRIPTS] Script problems:");

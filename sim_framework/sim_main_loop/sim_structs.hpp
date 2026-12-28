@@ -10,7 +10,7 @@
 #include <string>
 #include <type_traits>
 
-#include "../apps/sim_app_base.hpp"
+#include "../apps/app_base.hpp"
 #include "../sim_config.hpp"
 
 // Stores a unique pointer to the original sim app (called `prototype`) and
@@ -19,9 +19,9 @@
 struct SimAppPrototype {
     SimAppPrototype() = default;
 
-    std::unique_ptr<SimAppBase> prototype; // prototype is a variable that stores the original app instance
+    std::unique_ptr<AppBase> prototype; // prototype is a variable that stores the original app instance
     AppTlmSettings tlm;
-    std::function<std::unique_ptr<SimAppBase>(const SimAppBase&)> copy_function; // Function that knows how to clone this specific type
+    std::function<std::unique_ptr<AppBase>(const AppBase&)> copy_function; // Function that knows how to clone this specific type
 
     // Constructor saves the prototype object and builds a type-specific clone
     // function. `requires` stops it being picked over the copy constructor
@@ -30,7 +30,7 @@ struct SimAppPrototype {
     SimAppPrototype(AppType&& original_app) {
         prototype = std::make_unique<std::decay_t<AppType>>(std::forward<AppType>(original_app));
 
-        copy_function = [](const SimAppBase& base_app) -> std::unique_ptr<SimAppBase> {
+        copy_function = [](const AppBase& base_app) -> std::unique_ptr<AppBase> {
             const std::decay_t<AppType>& derived_app = static_cast<const std::decay_t<AppType>&>(base_app);
 
             return std::make_unique<std::decay_t<AppType>>(derived_app);
@@ -38,7 +38,7 @@ struct SimAppPrototype {
     }
 
     // Method used to create a unique copy of the derived app
-    std::unique_ptr<SimAppBase> create() const {
+    std::unique_ptr<AppBase> create() const {
         return copy_function(*prototype);
     }
 };
@@ -56,7 +56,7 @@ struct SimRunStats {
 // Everything one run needs. Nothing here is shared with SimManager or another
 // run, which is what makes Monte Carlo runs safe to execute in parallel
 struct SimSingleRunConfig {
-    std::array<std::unique_ptr<SimAppBase>, SimConfig::max_app_number> apps;
+    std::array<std::unique_ptr<AppBase>, SimConfig::max_app_number> apps;
     std::size_t app_count = 0;
 
     std::array<IoConfigSpec, SimConfig::max_connection_number> io_connections;

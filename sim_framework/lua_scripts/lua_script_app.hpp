@@ -46,12 +46,12 @@
 #include <memory>
 #include <string>
 
-#include "../apps/sim_app_base.hpp"
+#include "../apps/app_base.hpp"
 
 class LuaScript;
 class LuaScriptRun;
 
-class LuaScriptApp : public SimAppBase {
+class LuaScriptApp : public AppBase {
 public:
     static constexpr const char* class_name = "LuaScriptApp"; // In the app manifest
 
@@ -59,9 +59,8 @@ public:
     LuaScriptApp(const LuaScriptApp& other); // Shares the script's text, but every run starts its own Lua
     ~LuaScriptApp() override;
 
-    // Called by the framework, because apps cannot send commands
-    void check_script(ErrorReport& report) const;
-    void start_run(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number);
+    void check_script(ErrorReport& report) const override;
+    void start_script(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number) override;
 
     void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations&) override {}
