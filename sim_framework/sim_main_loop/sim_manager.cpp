@@ -157,10 +157,9 @@ void SimManager::load_app_config_files() {
     ErrorReport disabled_app_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app      = *app_prototypes[i].prototype;
-        bool app_is_a_script = dynamic_cast<const LuaScriptApp*>(&app) != nullptr;
+        SimAppBase& app = *app_prototypes[i].prototype;
 
-        if (app_is_a_script == true) { // The only app without a config file
+        if (app_prototypes[i].tlm.class_name == LuaScriptApp::class_name) { // Scripts have no config file
             continue;
         }
 
@@ -280,10 +279,8 @@ void SimManager::validate_scripts() {
     ErrorReport script_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        const LuaScriptApp* script_app = dynamic_cast<const LuaScriptApp*>(app_prototypes[i].prototype.get());
-
-        if (script_app != nullptr) {
-            script_app->check_script(script_report);
+        if (app_prototypes[i].tlm.class_name == LuaScriptApp::class_name) {
+            dynamic_cast<LuaScriptApp&>(*app_prototypes[i].prototype).check_script(script_report);
         }
     }
 

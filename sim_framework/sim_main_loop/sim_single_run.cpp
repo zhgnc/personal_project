@@ -90,9 +90,7 @@ void SimSingleRun::setup() {
                                                   sim_port.sim_step_count);
 
     for (std::size_t i = 0; i < app_count; i++) {
-        bool app_is_a_script = dynamic_cast<const LuaScriptApp*>(apps[i].get()) != nullptr;
-
-        if (app_is_a_script == false) { // The only app without a config file
+        if (tlm_settings[i].class_name != LuaScriptApp::class_name) { // Scripts have no config file
             app_runners[i].configure_app(initial_seed, run_number);
         }
     }
@@ -154,10 +152,8 @@ void SimSingleRun::setup_commands() {
     command_registry->throw_if_errors();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        LuaScriptApp* script_app = dynamic_cast<LuaScriptApp*>(apps[i].get()); // Only scripts can send commands
-
-        if (script_app != nullptr) {
-            script_app->start_run(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
+        if (tlm_settings[i].class_name == LuaScriptApp::class_name) { // Only scripts can send commands
+            dynamic_cast<LuaScriptApp&>(*apps[i]).start_run(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
         }
     }
 
