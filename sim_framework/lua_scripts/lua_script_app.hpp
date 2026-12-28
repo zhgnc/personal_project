@@ -19,7 +19,7 @@
 // in Lua, a vector, quat or rot_vec is a list { 1, 2, 3 }, and a matrix is a list of rows. Lists
 // count from 1, so an app's bias(0) is get_tlm("gyro.bias")[1].
 //
-// A script runs from top to bottom once:
+// The last line of every script says what happens next. return "done" is for one that runs once:
 //
 //   cmd_sim_time(10.0, "gyro.set_bias", { 1e-5, 0, 0 })
 //   wait(5.0)
@@ -28,15 +28,17 @@
 //       error("the gyro did not reset")    -- fails the run with this message
 //   end
 //
-// A script that monitors telemetry does everything again on each of its steps:
+//   return "done"
 //
-//   while true do
-//       if get_tlm("star_tracker.error_deg") > 0.1 then
-//           cmd("star_tracker.reset")
-//       end
+// return "repeat" starts it over from the top on its next step, e.g. to monitor telemetry:
 //
-//       wait(0)                            -- until the next step
+//   if get_tlm("star_tracker.error_deg") > 0.1 then
+//       cmd("star_tracker.reset")
 //   end
+//
+//   return "repeat"
+//
+// A local variable starts over too. One without `local` keeps its value until the run ends.
 //
 // An app that runs before the script (a lower priority) has already stepped when its telemetry
 // is read, and one that runs after it has not, so its value is from the step before.

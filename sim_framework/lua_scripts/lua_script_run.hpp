@@ -41,6 +41,8 @@ public:
 
 private:
     void open_libraries();
+    void start_from_the_top();
+    std::string read_ending();
 
     // What a script can call. A Lua error, or a wait, jumps out of these without destroying their
     // C++ objects, so they have none: text is kept in `message` and send_command() and request_stop() do the C++ work

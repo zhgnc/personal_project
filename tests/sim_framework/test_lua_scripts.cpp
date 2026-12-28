@@ -3,6 +3,7 @@
 
 #include "sim_framework/sim_includes.hpp"
 #include "sim_framework/data_logging/read_hdf5_data.hpp"
+#include "sim_framework/lua_scripts/lua_script.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -78,7 +79,7 @@ struct SimResult {
 };
 
 // Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file, which steps before the sensors unless its
-// name starts with 'late'. The sim runs from 0 to 2 seconds at 5 Hz
+// name starts with 'late'. A script without a return gets return 'done'. The sim runs from 0 to 2 seconds at 5 Hz
 static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1) {
     SimResult result;
     result.folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/" + name;
@@ -91,8 +92,11 @@ static SimResult run_sim(const std::string& name, const std::map<std::string, st
     int priority = 1;
 
     for (const std::pair<const std::string, std::string>& script : scripts) {
+        std::string text = script.second;
+        if (contains(text, "\nreturn '") == false) { text += "return 'done'\n"; }
+
         if (script.second != "no file") {
-            std::ofstream(result.folder + "/" + script.first, std::ios::binary) << script.second;
+            std::ofstream(result.folder + "/" + script.first, std::ios::binary) << text;
         }
 
         int script_priority = priority;
@@ -204,6 +208,19 @@ TEST(LuaScripts, ScriptReactsToARejectedCommand) {
     EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.file(), "/cmds/cmd_reject_count").back(), 1u);
 }
 
+TEST(LuaScripts, RepeatStartsOverOnTheNextStep) {
+    SimResult result = run_sim("repeat", {
+        {"first.lua",  "wait(0.4)\ncmd('gyro.reset')\nreturn 'repeat'\n"},
+        {"second.lua", "count = (count or 0) + 1\ncmd('imu.reset')\nif count == 3 then return 'done' end\nreturn 'repeat'\n"}}, 2);
+
+    EXPECT_EQ(result.error, "") << result.console;
+
+    for (int run = 1; run <= 2; run++) {
+        EXPECT_EQ(sent_commands(result.file(run)), std::vector<std::string>({"0 imu.reset", "0.2 imu.reset", "0.4 gyro.reset", "0.4 imu.reset",
+                                                                             "1 gyro.reset", "1.6 gyro.reset"}));
+    }
+}
+
 // ---- Telemetry ----
 
 TEST(LuaScripts, EveryTelemetryTypeIsReadWithItsShape) {
@@ -248,15 +265,13 @@ TEST(LuaScripts, MonitorsRunBesideCommandScripts) {
     SimResult result = run_sim("monitor", {
         {"commands.lua", "cmd_sim_time(0.4, 'gyro.set_noise', 3)\ncmd_sim_time(1.2, 'gyro.set_noise', 5)\n"},
         {"monitor.lua",
-            "local too_noisy = 0\n"
-            "while true do\n"
-            "    if get_tlm('gyro.noise') > 1 then\n"
-            "        too_noisy = too_noisy + 1\n"
-            "        cmd('gyro.reset')\n"
-            "        cmd('imu.set_count', too_noisy)\n"
-            "    end\n"
-            "    wait(0)\n"
-            "end\n"}}, 2);
+            "too_noisy = too_noisy or 0             -- not local, so it keeps its value\n"
+            "if get_tlm('gyro.noise') > 1 then\n"
+            "    too_noisy = too_noisy + 1\n"
+            "    cmd('gyro.reset')\n"
+            "    cmd('imu.set_count', too_noisy)\n"
+            "end\n"
+            "return 'repeat'\n"}}, 2);
 
     EXPECT_EQ(result.error, "") << result.console;
 
@@ -334,6 +349,40 @@ TEST(LuaScripts, UnusableScriptsAreFoundBeforeAnyRun) {
     EXPECT_FALSE(contains(result.console, "Starting run")) << result.console;
 }
 
+TEST(LuaScripts, LastLineSaysWhatHappensNext) {
+    std::string folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/endings";
+    std::string path   = folder + "/ending.lua";
+    std::string error  = ": The last line of a script must be return \"repeat\" (start over on the next step) or return \"done\"";
+
+    std::map<std::string, std::string> scripts = {
+        {"return \"done\"",                                  ""},
+        {"x = 1\nreturn 'repeat'  -- again\r\n\n-- the end\n", ""},
+        {"if x then return 'done' end\nreturn 'repeat'\n",   ""},
+        {"return 'done'\n--[[ a longer\ncomment ]]--\n",      "ending.lua:3" + error},
+        {"",                                                 "ending.lua:1" + error},
+        {"x = 1\n\n",                                        "ending.lua:1" + error},
+        {"x = 1\nreturn\n",                                  "ending.lua:2" + error},
+        {"x = 1\nreturn 'again'\n",                          "ending.lua:2" + error},
+        {"if x then\nreturn 'done'\nend\n",                  "ending.lua:3" + error},
+        {"x = 1\n--[[\nreturn 'done'\n--]]\n",               "ending.lua:3" + error},
+    };
+
+    std::filesystem::create_directories(folder);
+
+    for (const std::pair<const std::string, std::string>& script : scripts) {
+        std::ofstream(path, std::ios::binary) << script.first;
+
+        ErrorReport report;
+        LuaScript(path).check(report);
+
+        std::string message;
+        try { report.throw_if_errors("Problems:"); } catch (const std::exception& exception) { message = exception.what(); }
+
+        EXPECT_EQ(message.empty(), script.second.empty()) << script.first << "\n" << message;
+        EXPECT_TRUE(contains(message, script.second)) << script.first << "\n" << message;
+    }
+}
+
 // ---- Problems while running ----
 
 TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
@@ -356,6 +405,8 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"get_tlm('gyro')",                       "script.lua:3: There is no telemetry point 'gyro' (telemetry of 'gyro'"},
         {"get_tlm()",                             "script.lua:3: bad argument #1 to 'get_tlm' (string expected, got no value)"},
         {"if get_tlm('gyro.bias') > 1 then end",  "script.lua:3: attempt to compare number with table"},
+        {"if x == 1 then return end",             "script: script.lua: The script can only return \"repeat\" or \"done\""},
+        {"if x == 1 then return 'Done' end",      "script: script.lua: The script can only return \"repeat\" or \"done\""},
         {"wait()",                                "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
         {"wait(-1)",                              "script.lua:3: wait() cannot wait -1.0 seconds"},
         {"wait(1, 'gyro.reset')",                 "script.lua:3: wait() only takes a number of seconds"},

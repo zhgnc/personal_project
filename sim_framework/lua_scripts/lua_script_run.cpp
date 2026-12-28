@@ -34,6 +34,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
 
     const LuaFile& file = script_to_run.main_file();
     luaL_loadbufferx(script, file.text.data(), file.text.size(), ("@" + file.label).c_str(), "t"); // Checked before the runs started
+    start_from_the_top();
 }
 
 // Closing Lua can still run script code (__gc), so it closes before the other members are gone
@@ -65,6 +66,12 @@ void LuaScriptRun::open_libraries() {
     }
 }
 
+// The script's function stays at the bottom of its stack, so that it can run again
+void LuaScriptRun::start_from_the_top() {
+    lua_settop(script, 1);
+    lua_pushvalue(script, 1);
+}
+
 std::string LuaScriptRun::step(SimControl& app_sim_ctrl) {
     if (script_has_ended == true || now_usec() < wake_time_usec) {
         return "";
@@ -84,7 +91,7 @@ std::string LuaScriptRun::step(SimControl& app_sim_ctrl) {
     script_has_ended = true;
 
     if (status == LUA_OK) {
-        return "";
+        return read_ending();
     }
 
     const char* error = lua_tostring(script, -1);
@@ -94,6 +101,27 @@ std::string LuaScriptRun::step(SimControl& app_sim_ctrl) {
     }
 
     return error;
+}
+
+// The last line was checked before the runs started, but a script can also return earlier
+std::string LuaScriptRun::read_ending() {
+    std::string ending;
+
+    if (lua_type(script, 2) == LUA_TSTRING) {
+        ending = lua_tostring(script, 2);
+    }
+
+    if (ending == LuaScript::done_ending) {
+        return "";
+    }
+
+    if (ending == LuaScript::repeat_ending) {
+        script_has_ended = false;
+        start_from_the_top();
+        return "";
+    }
+
+    return app_name + ".lua: The script can only return \"" + LuaScript::repeat_ending + "\" or \"" + LuaScript::done_ending + "\"";
 }
 
 int LuaScriptRun::cmd(lua_State* L) {
