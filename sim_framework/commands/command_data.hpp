@@ -19,7 +19,9 @@ struct CommandValue {
 
 // These only point at the sender's values and numbers, so a command can have any number of
 // arguments of any size without allocating. Both must exist until send_command() returns
-using CommandArguments = std::span<const CommandValue>;
+struct CommandArguments {
+    std::span<const CommandValue> values;
+};
 
 // What one argument of a command accepts
 struct CommandArgumentType {
@@ -28,7 +30,7 @@ struct CommandArgumentType {
     std::size_t columns = 1;
     bool is_bool        = false;
     bool whole_numbers  = false;
-    double lowest       = 0.0; // Only checked for whole numbers
+    double lowest       = 0.0;
     double highest      = 0.0;
 };
 

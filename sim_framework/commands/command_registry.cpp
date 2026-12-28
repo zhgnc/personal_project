@@ -25,6 +25,11 @@ void CommandRegistry::attach_log(CommandLog& log) {
     command_log = &log;
 }
 
+void CommandRegistry::end_run() {
+    run_has_ended = true;
+    command_log   = nullptr;
+}
+
 bool CommandRegistry::send_command(const std::string& full_name, const CommandArguments& arguments) {
     std::string error = check_command(full_name, arguments);
 
@@ -33,7 +38,17 @@ bool CommandRegistry::send_command(const std::string& full_name, const CommandAr
     }
 
     const CommandRecord& record = command_records[find_command_index(full_name)];
-    bool command_was_accepted   = record.command_code(arguments); // User defined code
+    bool command_was_accepted   = false;
+
+    try {
+        command_was_accepted = record.command_code(arguments); // User defined code
+    } catch (const std::exception& exception) {
+        if (command_log != nullptr) {
+            command_log->record_failure(full_name);
+        }
+
+        throw std::runtime_error("[COMMANDS] Command '" + full_name + "' failed: " + exception.what());
+    }
 
     if (command_log != nullptr) {
         command_log->record(full_name, command_was_accepted);
@@ -43,6 +58,10 @@ bool CommandRegistry::send_command(const std::string& full_name, const CommandAr
 }
 
 std::string CommandRegistry::check_command(const std::string& full_name, const CommandArguments& arguments) const {
+    if (run_has_ended == true) {
+        return "Command '" + full_name + "' was sent after the run ended";
+    }
+
     std::size_t command_index  = find_command_index(full_name);
     bool command_was_not_found = command_index == command_record_count;
 
@@ -52,13 +71,13 @@ std::string CommandRegistry::check_command(const std::string& full_name, const C
 
     const CommandRecord& record = command_records[command_index];
 
-    if (arguments.size() != record.argument_types.size()) {
+    if (arguments.values.size() != record.argument_types.size()) {
         return signature_of(record) + " takes " + std::to_string(record.argument_types.size()) + " argument(s), got " +
-               std::to_string(arguments.size());
+               std::to_string(arguments.values.size());
     }
 
     for (std::size_t i = 0; i < record.argument_types.size(); i++) {
-        std::string argument_error = check_argument(record.argument_types[i], arguments[i]);
+        std::string argument_error = check_argument(record.argument_types[i], arguments.values[i]);
 
         if (argument_error.empty() == false) {
             return signature_of(record) + ": Argument " + std::to_string(i + 1) + " must be " + argument_error;
@@ -83,21 +102,26 @@ std::string CommandRegistry::check_argument(const CommandArgumentType& type, con
                std::to_string(value.rows) + "x" + std::to_string(value.columns) + " value";
     }
 
-    if (type.whole_numbers == false || type.is_bool == true) {
+    if (type.is_bool == true) {
         return "";
     }
 
     for (std::size_t i = 0; i < type.rows * type.columns; i++) {
+        bool number_is_finite   = std::isfinite(value.numbers[i]);
         bool number_is_whole    = std::floor(value.numbers[i]) == value.numbers[i];
         bool number_is_in_range = value.numbers[i] >= type.lowest && value.numbers[i] <= type.highest;
 
-        if (number_is_whole == false) {
+        if (number_is_finite == false) {
+            return type.type_name + ", got " + number_text(value, i) + ", which is not a finite number";
+        }
+
+        if (type.whole_numbers == true && number_is_whole == false) {
             return type.type_name + ", got " + number_text(value, i) + ", which is not a whole number";
         }
 
         if (number_is_in_range == false) {
             return type.type_name + ", got " + number_text(value, i) + ", which is outside " +
-                   std::format("{:.0f} to {:.0f}", type.lowest, type.highest);
+                   std::format("{} to {}", type.lowest, type.highest);
         }
     }
 

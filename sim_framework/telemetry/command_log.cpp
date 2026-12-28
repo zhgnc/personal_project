@@ -23,3 +23,8 @@ void CommandLog::record(const std::string& full_name, bool was_accepted) {
 
     logger.log_event(group_path);
 }
+
+void CommandLog::record_failure(const std::string& full_name) {
+    cmd_name.set(full_name);
+    logger.log_event(group_path);
+}

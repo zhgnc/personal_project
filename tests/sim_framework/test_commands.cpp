@@ -13,6 +13,29 @@
 #include <string>
 #include <vector>
 
+// Sends commands from step() and teardown(), like a script would. Outside the namespace because
+// CommandDeclarations names it as a friend
+class SendingTestApp : public SimAppBase {
+public:
+    SendingTestApp(const std::string& name, int priority, const std::string& config_file) : SimAppBase(name, priority, config_file) {}
+    CommandRegistry* registry = nullptr;
+    int steps = 0;
+    void configure_model(ConfigDeclarations&) override {}
+    void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations& cmd) override {
+        registry = &cmd.wrapped_registry;
+        cmd.def("accept", [] { return true; });
+        cmd.def("reject", [] { return false; });
+    }
+    void initialize(SimControl&) override {}
+    void step(SimControl&) override {
+        steps++;
+        if (steps == 2) { registry->send_command("sender.accept", {}); registry->send_command("sender.reject", {}); }
+        if (steps == 4) { registry->send_command("sender.accept", {}); }
+    }
+    void teardown(SimControl&) override { registry->send_command("sender.reject", {}); }
+};
+
 namespace command_tests {
 
 static bool contains(const std::string& text, const std::string& piece) {
@@ -53,7 +76,7 @@ struct SentArguments {
         for (const SentValue& value : values) {
             command_values.push_back({value.is_bool, value.rows, value.columns, value.numbers});
         }
-        return command_values;
+        return {command_values};
     }
 };
 
@@ -68,7 +91,7 @@ static SentArguments args(const std::vector<SentValue>& values = {}) { return {v
 // No ports and no config, so each app below only shows its commands
 class CommandOnlyApp : public SimAppBase {
 public:
-    using SimAppBase::SimAppBase;
+    CommandOnlyApp(const std::string& name, int priority, const std::string& config_file) : SimAppBase(name, priority, config_file) {}
     void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations&) override {}
     void initialize(SimControl&) override {}
@@ -78,7 +101,7 @@ public:
 
 class SensorApp : public CommandOnlyApp {
 public:
-    using CommandOnlyApp::CommandOnlyApp;
+    SensorApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
     double noise = 1.0;
     int resets   = 0;
     void declare_commands(CommandDeclarations& cmd) override {
@@ -101,7 +124,7 @@ public:
 
 class EveryTypeApp : public CommandOnlyApp {
 public:
-    using CommandOnlyApp::CommandOnlyApp;
+    EveryTypeApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
     double a_double   = 0.0;
     float a_float     = 0.0f;
     int an_int        = 0;
@@ -144,13 +167,13 @@ public:
 
 class NoCommandsApp : public CommandOnlyApp {
 public:
-    using CommandOnlyApp::CommandOnlyApp;
+    NoCommandsApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
     void declare_commands(CommandDeclarations&) override {}
 };
 
 class BadNamesApp : public CommandOnlyApp {
 public:
-    using CommandOnlyApp::CommandOnlyApp;
+    BadNamesApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
     void declare_commands(CommandDeclarations& cmd) override {
         cmd.def("reset",     [] { return true; });
         cmd.def("reset",     [](double) { return true; });
@@ -161,7 +184,7 @@ public:
 
 class TooManyCommandsApp : public CommandOnlyApp {
 public:
-    using CommandOnlyApp::CommandOnlyApp;
+    TooManyCommandsApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
     void declare_commands(CommandDeclarations& cmd) override {
         for (std::size_t i = 0; i <= SimConfig::max_cmds_for_all_apps; i++) {
             cmd.def("command_" + std::to_string(i), [] { return true; });
@@ -330,12 +353,17 @@ TEST(Commands, WrongArguments) {
         // A value without all of its numbers
         {"app.set_vector", args({grid(3, 1, {1.0, 2.0})}),      "Argument 1 must be vector<double, 3>, got 2 number(s) for a 3x1 value"},
         {"app.set_double", args({SentValue()}),                "Argument 1 must be double, got 0 number(s) for a 1x1 value"},
+        // Numbers no type can use, and too big for a float
+        {"app.set_double", args({number(std::nan(""))}),       "app.set_double(double): Argument 1 must be double, got nan, which is not a finite number"},
+        {"app.set_double", args({number(-std::numeric_limits<double>::infinity())}), "got -inf, which is not a finite number"},
+        {"app.set_int",    args({number(std::nan(""))}),       "got nan, which is not a finite number"},
+        {"app.set_quat",   args({list({0.0, 0.0, std::nan(""), 1.0})}), "got nan, which is not a finite number"},
+        {"app.set_float",  args({number(1e300)}),              "Argument 1 must be float, got 1e+300, which is outside -3.4028234663852886e+38 to 3.4028234663852886e+38"},
         // Whole numbers and their range
         {"app.set_int",    args({number(2.5)}),                "app.set_int(int32_t): Argument 1 must be int32_t, got 2.5, which is not a whole number"},
-        {"app.set_int",    args({number(std::nan(""))}),       "which is not a whole number"},
         {"app.set_uint8",  args({number(256.0)}),              "app.set_uint8(uint8_t): Argument 1 must be uint8_t, got 256, which is outside 0 to 255"},
         {"app.set_uint8",  args({number(-1.0)}),               "app.set_uint8(uint8_t): Argument 1 must be uint8_t, got -1, which is outside 0 to 255"},
-        {"app.set_int",    args({number(std::numeric_limits<double>::infinity())}), "which is outside -2147483648 to 2147483647"},
+        {"app.set_int",    args({number(2147483648.0)}),       "got 2147483648, which is outside -2147483648 to 2147483647"},
         {"app.set_int64",  args({number(1e17)}),               "which is outside -9007199254740992 to 9007199254740992"},
         {"app.set_int_vector", args({list({1.0, 2.5})}),       "Argument 1 must be vector<int32_t, 2>, got 2.5, which is not a whole number"},
         // The argument at fault is named
@@ -382,7 +410,7 @@ TEST(Commands, BadDefinitionsAreAllReported) {
 
 class LargeMatrixApp : public CommandOnlyApp {
 public:
-    using CommandOnlyApp::CommandOnlyApp;
+    LargeMatrixApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
     matrix<double, 10, 10> large;
     void declare_commands(CommandDeclarations& cmd) override {
         cmd.def("set_large", [this](const matrix<double, 10, 10>& value) { large = value; return true; });
@@ -405,7 +433,7 @@ TEST(Commands, ArgumentsCanBeAnySize) {
 
 class LongNameApp : public CommandOnlyApp {
 public:
-    using CommandOnlyApp::CommandOnlyApp;
+    LongNameApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
     std::size_t name_length = 0;
     void declare_commands(CommandDeclarations& cmd) override { cmd.def(std::string(name_length, 'a'), [] { return true; }); }
 };
@@ -502,6 +530,62 @@ TEST(Commands, LogsEveryCommandInOrder) {
     EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_reject_count"), std::vector<uint64_t>({0, 1, 2, 2, 2}));
 }
 
+class ThrowingApp : public CommandOnlyApp {
+public:
+    ThrowingApp(const std::string& name, int priority, const std::string& config_file) : CommandOnlyApp(name, priority, config_file) {}
+    void declare_commands(CommandDeclarations& cmd) override {
+        cmd.def("accept", [] { return true; });
+        cmd.def("fail",   []() -> bool { throw std::runtime_error("sensor is off"); });
+    }
+};
+
+TEST(Commands, CommandThatThrowsIsNamedAndLogged) {
+    std::string file_path = test_folder("throwing") + "/log.hdf5";
+    double sim_time_sec   = 0.0;
+
+    {
+        Logger logger(file_path);
+        CommandLog command_log(logger, sim_time_sec);
+        ThrowingApp app("app", 1, "");
+        std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+        add_app(*registry, app);
+        registry->attach_log(command_log);
+
+        registry->send_command("app.accept", args());
+        EXPECT_EQ(error_from_sending(*registry, "app.fail", args()), "[COMMANDS] Command 'app.fail' failed: sensor is off");
+        registry->send_command("app.accept", args());
+    }
+
+    EXPECT_EQ(read_command_names(file_path, "/cmds/cmd_name"), std::vector<std::string>({"app.accept", "app.fail", "app.accept"}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_accept_count"), std::vector<uint64_t>({1, 1, 2}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_reject_count"), std::vector<uint64_t>({0, 0, 0}));
+}
+
+// A closed dataset fails to write, like a full disk
+TEST(Commands, FailedWriteNeverGoesPastTheBuffer) {
+    std::string file_path = test_folder("failed_write") + "/log.hdf5";
+    double value          = 0.0;
+
+    {
+        std::shared_ptr<H5::H5File> file = std::make_shared<H5::H5File>(file_path, H5F_ACC_TRUNC);
+        DatasetOverrides<double, 3> dataset("value", "/", std::shared_ptr<const double>(&value, [](const double*) {}), file, 1.0);
+        dataset.create_dataset();
+
+        for (value = 0.0; value < 3.0; value++) { dataset.log_value(); }
+
+        dataset.dataset.close();
+        EXPECT_THROW(dataset.log_value(), H5::Exception);
+        EXPECT_THROW(dataset.log_value(), H5::Exception);
+        EXPECT_EQ(dataset.buffer_index, 3u);
+
+        dataset.dataset = file->openDataSet("/value");
+        dataset.log_value();
+        dataset.flush_buffer();
+    }
+
+    EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/value"), std::vector<double>({0.0, 1.0, 2.0, 3.0}));
+}
+
 // The datasets write in blocks of dataset_buffer_length rows
 TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
     std::string file_path = test_folder("long_log") + "/log.hdf5";
@@ -592,6 +676,7 @@ static SimResult run_sim(const std::string& name, const std::string& manifest_ap
         make_app_class_factory<SensorApp>("SensorApp"),
         make_app_class_factory<NoCommandsApp>("NoCommandsApp"),
         make_app_class_factory<BadNamesApp>("BadNamesApp"),
+        make_app_class_factory<SendingTestApp>("SendingTestApp"),
     };
 
     testing::internal::CaptureStdout();
@@ -623,6 +708,60 @@ TEST(Commands, SimWithCommandsHasALogInEveryRun) {
         EXPECT_EQ(read_command_names(result.output_dir + file_name, "/cmds/cmd_name").size(), 0u);
         EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.output_dir + file_name, "/cmds/cmd_accept_count").size(), 0u);
     }
+}
+
+TEST(Commands, CommandsSentDuringARunAreLoggedWithTheSimTime) {
+    SimResult result = run_sim("sim_sending", manifest_app("sender", "SendingTestApp", 1), false);
+
+    EXPECT_EQ(result.error, "");
+
+    for (const char* file_name : {"/commands_RUN_00001.hdf5", "/commands_RUN_00002.hdf5"}) {
+        std::string file_path = result.output_dir + file_name;
+
+        EXPECT_EQ(read_command_names(file_path, "/cmds/cmd_name"),
+                  std::vector<std::string>({"sender.accept", "sender.reject", "sender.accept", "sender.reject"}));
+        EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_accept_count"), std::vector<uint64_t>({1, 1, 2, 2}));
+        EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_reject_count"), std::vector<uint64_t>({0, 1, 1, 2}));
+
+        std::vector<double> times = read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec");
+        ASSERT_EQ(times.size(), 4u);
+        EXPECT_EQ(times[0], 0.2);
+        EXPECT_EQ(times[1], 0.2);
+        EXPECT_EQ(times[2], 0.6);
+        EXPECT_GE(times[3], 1.0) << "sent from teardown()";
+    }
+}
+
+TEST(Commands, SendingAfterTheRunEndedIsAnError) {
+    std::string dir = test_folder("sim_ended");
+    std::ofstream(dir + "/app.yaml") << "input_mapping: []\napp_config: {}\n";
+
+    std::unique_ptr<SendingTestApp> app = std::make_unique<SendingTestApp>("sender", 1, dir + "/app.yaml");
+    SendingTestApp* app_in_run          = app.get(); // The run owns the app from here on
+
+    SimSingleRunConfig config;
+    config.apps[0]                           = std::move(app);
+    config.app_count                         = 1;
+    config.tlm_settings[0].rate_hz           = 1.0;
+    config.tlm_settings[0].execution_rate_hz = 5.0;
+    config.output_directory                  = dir;
+    config.base_logging_file_name            = "ended";
+    config.start_time_sec                    = 0.0;
+    config.stop_time_sec                     = 1.0;
+    config.sim_rate_hz                       = 5.0;
+    config.run_number                        = 1;
+    config.total_mc_runs                     = 1;
+    config.initial_random_seed               = 0;
+    config.print_hdf5_file_tree              = false;
+    config.print_file_attributes             = false;
+
+    testing::internal::CaptureStdout();
+    SimSingleRun run(std::move(config));
+    run.run();
+    testing::internal::GetCapturedStdout();
+
+    EXPECT_EQ(error_from_sending(*app_in_run->registry, "sender.accept", args()),
+              "[COMMANDS] Command 'sender.accept' was sent after the run ended");
 }
 
 TEST(Commands, SimWithoutCommandsHasNoLog) {

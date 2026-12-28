@@ -49,7 +49,7 @@ void CommandRegistry::add_command(const std::string& command_name, const std::fu
 template<typename Return, typename... Arguments, std::size_t... indices>
 Return CommandRegistry::run_command_code(const std::function<Return(Arguments...)>& command_code,
                                          [[maybe_unused]] const CommandArguments& arguments, std::index_sequence<indices...>) {
-    return command_code(CommandArgument<std::decay_t<Arguments>>::build(arguments[indices])...);
+    return command_code(CommandArgument<std::decay_t<Arguments>>::build(arguments.values[indices])...);
 }
 
 #endif

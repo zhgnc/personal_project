@@ -9,30 +9,49 @@
 #include <cstddef>
 #include <limits>
 #include <span>
+#include <string>
 #include <type_traits>
 
 #include "command_data.hpp"
 #include "../messaging/port_type_name.hpp"
 #include "../../math/math.hpp"
 
+// E is the type of one number in the argument
+template<typename E>
+CommandArgumentType describe_argument(const std::string& type_name, std::size_t rows, std::size_t columns) {
+    CommandArgumentType type;
+
+    type.type_name     = type_name;
+    type.rows          = rows;
+    type.columns       = columns;
+    type.is_bool       = std::is_same_v<E, bool>;
+    type.whole_numbers = std::is_integral_v<E>;
+
+    // Values are sent as doubles, which hold every whole number up to 2^53
+    long double largest_number = std::numeric_limits<double>::max();
+
+    if constexpr (std::is_integral_v<E> == true) {
+        largest_number = 9007199254740992.0L;
+    }
+
+    type.lowest  = static_cast<double>(std::max(static_cast<long double>(std::numeric_limits<E>::lowest()), -largest_number));
+    type.highest = static_cast<double>(std::min(static_cast<long double>(std::numeric_limits<E>::max()), largest_number));
+
+    return type;
+}
+
 template<typename T>
 struct CommandArgument {
     static_assert(std::is_arithmetic_v<T> == true, "Command arguments must be numbers, bools, or math types (vector, matrix, quat, rot_vec)");
 
-    using Element = T;
-
-    static constexpr std::size_t rows    = 1;
-    static constexpr std::size_t columns = 1;
+    static CommandArgumentType describe() { return describe_argument<T>(PortTypeName<T>::get(), 1, 1); }
 
     static T build(const CommandValue& value) { return static_cast<T>(value.numbers[0]); }
 };
 
 template<typename E, std::size_t R, std::size_t C>
 struct CommandArgument<matrix<E, R, C>> {
-    using Element = E;
-
-    static constexpr std::size_t rows    = R;
-    static constexpr std::size_t columns = C;
+    static CommandArgumentType describe() { return describe_argument<E>(PortTypeName<matrix<E, R, C>>::get(), R, C); }
 
     static matrix<E, R, C> build(const CommandValue& value) {
         matrix<E, R, C> argument;
@@ -49,10 +68,7 @@ struct CommandArgument<matrix<E, R, C>> {
 
 template<typename T, typename E, std::size_t N>
 struct ColumnArgument {
-    using Element = E;
-
-    static constexpr std::size_t rows    = N;
-    static constexpr std::size_t columns = 1;
+    static CommandArgumentType describe() { return describe_argument<E>(PortTypeName<T>::get(), N, 1); }
 
     static T build(const CommandValue& value) {
         T argument;
@@ -74,32 +90,10 @@ struct CommandArgument<quat<E>> : ColumnArgument<quat<E>, E, 4> {};
 template<typename E>
 struct CommandArgument<rot_vec<E>> : ColumnArgument<rot_vec<E>, E, 3> {};
 
-template<typename T>
-CommandArgumentType describe_command_argument() {
-    using Element = typename CommandArgument<T>::Element;
-
-    CommandArgumentType type;
-
-    type.type_name     = PortTypeName<T>::get();
-    type.rows          = CommandArgument<T>::rows;
-    type.columns       = CommandArgument<T>::columns;
-    type.is_bool       = std::is_same_v<Element, bool>;
-    type.whole_numbers = std::is_integral_v<Element>;
-
-    if constexpr (std::is_integral_v<Element> == true) {
-        constexpr double largest_whole_number = 9007199254740992.0; // Values are sent as doubles, which are exact up to 2^53
-
-        type.lowest  = std::max(static_cast<double>(std::numeric_limits<Element>::lowest()), -largest_whole_number);
-        type.highest = std::min(static_cast<double>(std::numeric_limits<Element>::max()), largest_whole_number);
-    }
-
-    return type;
-}
-
 // Made once for each list of argument types, then only read, so every run can share it
 template<typename... Arguments>
 std::span<const CommandArgumentType> describe_command_arguments() {
-    static const std::array<CommandArgumentType, sizeof...(Arguments)> types = {describe_command_argument<Arguments>()...};
+    static const std::array<CommandArgumentType, sizeof...(Arguments)> types = {CommandArgument<Arguments>::describe()...};
 
     return types;
 }

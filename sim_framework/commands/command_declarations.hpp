@@ -26,6 +26,8 @@ public:
     }
 
 private:
+    friend class SendingTestApp; // In test_commands.cpp, sends commands during a run
+
     CommandRegistry& wrapped_registry;
 };
 

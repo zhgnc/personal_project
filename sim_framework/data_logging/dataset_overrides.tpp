@@ -110,14 +110,13 @@ void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& current_s
 
 template<typename T, std::size_t buffer_length>
 void DatasetOverrides<T, buffer_length>::log_value() {
-    data_buffer[buffer_index] = *data_ptr;
-    buffer_index += 1;
-    
-    if (buffer_index < buffer_length) {
-        return;
+    // Checked before writing, so if a flush fails the next row cannot go past the end
+    if (buffer_index == buffer_length) {
+        flush_buffer();
     }
 
-    flush_buffer();
+    data_buffer[buffer_index] = *data_ptr;
+    buffer_index += 1;
 }
 
 template<typename T, std::size_t buffer_length>

@@ -35,6 +35,7 @@ public:
     void add_app(const std::string& app_name); // Every command defined after this call belongs to this app
     void throw_if_errors() const;
     void attach_log(CommandLog& log);
+    void end_run(); // Called before the log's file closes. Sending after this is a mistake in the sender
 
     std::string check_command(const std::string& full_name, const CommandArguments& arguments) const; // Empty when it can be sent
     bool send_command(const std::string& full_name, const CommandArguments& arguments);
@@ -74,6 +75,7 @@ private:
 
     ErrorReport definition_report;
     CommandLog* command_log = nullptr;
+    bool run_has_ended      = false;
 };
 
 #include "command_registry.tpp"

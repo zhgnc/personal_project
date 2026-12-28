@@ -198,6 +198,7 @@ void SimSingleRun::teardown() {
         sim_teardown(); // TODO: Move this to manager incase the last run does not finish last
     }
 
+    command_registry->end_run();
     logger.reset();
     sim_data_logger.reset();
 }
