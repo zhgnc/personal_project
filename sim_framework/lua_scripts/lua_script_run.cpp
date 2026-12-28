@@ -349,8 +349,8 @@ void LuaScriptRun::stop_endless_step(lua_State* L, lua_Debug*) {
 
     lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, 1); // Fails every instruction from now on, so pcall() cannot keep the loop alive
     luaL_where(L, 0);
-    lua_pushfstring(L, "The script ran %d instructions without waiting. Does a loop need a wait()?",
-                    SimConfig::max_script_instructions_per_step);
+    lua_pushfstring(L, "The script ran %d instructions without waiting. Add a wait() to its loop, or replace the loop with return \"%s\" "
+                       "as the last line to start over on every step", SimConfig::max_script_instructions_per_step, LuaScript::repeat_ending);
     lua_concat(L, 2);
     lua_error(L);
 }
