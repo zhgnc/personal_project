@@ -420,22 +420,21 @@ TEST(Commands, LogsEveryCommandInOrder) {
         sim_time_sec = 0.2;
         registry->send_command("gyro.set_noise", args({number(1e-5)}));
         registry->send_command("gyro.set_noise", args({number(-1.0)}));
+        registry->send_command("gyro.set_noise", args({number(-2.0)}));
         sim_time_sec = 10.0;
         registry->send_command("gyro.reset", args());
         registry->send_command("app.set_mixed", args({number(3.0), boolean(false), list({1.0, 2.5, 0.0})}));
-        registry->send_command("app.set_matrix", args({grid(2, 3, {1, 2, 3, 4, 5, 6})}));
 
-        // Mistakes never ran, so they are not in the log
+        // Mistakes never ran, so they are not logged or counted
         error_from_sending(*registry, "gyro.set_noize", args());
         error_from_sending(*registry, "gyro.set_noise", args());
     }
 
-    EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/sim/commands/sim_time_sec"), std::vector<double>({0.2, 0.2, 10.0, 10.0, 10.0}));
-    EXPECT_EQ(read_hdf5_dataset<std::string>(file_path, "/sim/commands/command"),
-              std::vector<std::string>({"gyro.set_noise", "gyro.set_noise", "gyro.reset", "app.set_mixed", "app.set_matrix"}));
-    EXPECT_EQ(read_hdf5_dataset<std::string>(file_path, "/sim/commands/arguments"),
-              std::vector<std::string>({"1e-05", "-1", "", "3, false, {1, 2.5, 0}", "{{1, 2, 3}, {4, 5, 6}}"}));
-    EXPECT_EQ(read_hdf5_dataset<uint8_t>(file_path, "/sim/commands/accepted"), std::vector<uint8_t>({1, 0, 1, 1, 1}));
+    EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec"), std::vector<double>({0.2, 0.2, 0.2, 10.0, 10.0}));
+    EXPECT_EQ(read_hdf5_dataset<std::string>(file_path, "/cmds/command"),
+              std::vector<std::string>({"gyro.set_noise", "gyro.set_noise", "gyro.set_noise", "gyro.reset", "app.set_mixed"}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/accept_count"), std::vector<uint64_t>({1, 1, 1, 2, 3}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/reject_count"), std::vector<uint64_t>({0, 1, 2, 2, 2}));
 }
 
 // The datasets write in blocks of dataset_buffer_length rows
@@ -450,22 +449,25 @@ TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
 
         for (std::size_t i = 0; i < sent; i++) {
             sim_time_sec = static_cast<double>(i);
-            command_log.record("app.command_with_a_long_name_" + std::to_string(i), std::to_string(i), i % 2 == 0);
+            command_log.record("app.command_with_a_long_name_" + std::to_string(i), i % 3 != 0);
         }
     }
 
-    std::vector<double> times         = read_hdf5_dataset<double>(file_path, "/sim/commands/sim_time_sec");
-    std::vector<std::string> commands = read_hdf5_dataset<std::string>(file_path, "/sim/commands/command");
-    std::vector<uint8_t> accepted     = read_hdf5_dataset<uint8_t>(file_path, "/sim/commands/accepted");
+    std::vector<double> times         = read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec");
+    std::vector<std::string> commands = read_hdf5_dataset<std::string>(file_path, "/cmds/command");
+    std::vector<uint64_t> accepts     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/accept_count");
+    std::vector<uint64_t> rejects     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/reject_count");
 
     ASSERT_EQ(times.size(), sent);
     ASSERT_EQ(commands.size(), sent);
-    ASSERT_EQ(accepted.size(), sent);
+    ASSERT_EQ(accepts.size(), sent);
+    ASSERT_EQ(rejects.size(), sent);
 
     for (std::size_t i = 0; i < sent; i++) {
         ASSERT_EQ(times[i], static_cast<double>(i));
         ASSERT_EQ(commands[i], "app.command_with_a_long_name_" + std::to_string(i));
-        ASSERT_EQ(accepted[i], i % 2 == 0 ? 1 : 0);
+        ASSERT_EQ(rejects[i], i / 3 + 1) << "every third command was rejected, starting with the first";
+        ASSERT_EQ(accepts[i] + rejects[i], i + 1);
     }
 }
 
@@ -551,9 +553,8 @@ TEST(Commands, SimWithCommandsHasALogInEveryRun) {
     EXPECT_TRUE(contains(result.console, "    gyro_y.set_noise(double)\n")) << result.console;
 
     for (const char* file_name : {"/commands_RUN_00001.hdf5", "/commands_RUN_00002.hdf5"}) {
-        for (const char* dataset : {"command", "arguments"}) {
-            EXPECT_EQ(read_hdf5_dataset<std::string>(result.output_dir + file_name, std::string("/sim/commands/") + dataset).size(), 0u);
-        }
+        EXPECT_EQ(read_hdf5_dataset<std::string>(result.output_dir + file_name, "/cmds/command").size(), 0u);
+        EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.output_dir + file_name, "/cmds/accept_count").size(), 0u);
     }
 }
 
@@ -565,7 +566,7 @@ TEST(Commands, SimWithoutCommandsHasNoLog) {
 
     H5::H5File file(result.output_dir + "/commands_RUN_00001.hdf5", H5F_ACC_RDONLY);
     EXPECT_TRUE(file.nameExists("/sim"));
-    EXPECT_FALSE(file.nameExists("/sim/commands"));
+    EXPECT_FALSE(file.nameExists("/cmds"));
 }
 
 TEST(Commands, CommandReportFollowsTheIoReportSetting) {
@@ -581,6 +582,12 @@ TEST(Commands, BadDefinitionsStopTheSimBeforeAnyRun) {
     EXPECT_TRUE(contains(result.error, "bad: Command 'reset' is defined more than once")) << result.error;
     EXPECT_FALSE(contains(result.console, "Starting run")) << result.console;
     EXPECT_TRUE(std::filesystem::is_empty(result.output_dir));
+}
+
+TEST(Commands, AppCannotTakeTheLogsGroupName) {
+    SimResult result = run_sim("sim_reserved", manifest_app("cmds", "SensorApp", 1), true);
+
+    EXPECT_TRUE(contains(result.error, "App name 'cmds' is reserved for the command log's HDF5 group")) << result.error;
 }
 
 }

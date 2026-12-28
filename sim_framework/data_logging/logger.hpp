@@ -43,6 +43,9 @@ public:
                          const T& value);
 
 private: 
+    template<typename T>
+    std::unique_ptr<DatasetBase> create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, const double record_rate_hz);
+
     void create_file(const std::string& full_file_path);
     void open_file(); 
     void print_file_tree_helper(const H5::Group& group, std::size_t level_to_print, const bool& print_file_attributes);
@@ -56,6 +59,10 @@ private:
 
     std::array<std::shared_ptr<DatasetBase>, LoggerConfig::max_dataset_number> datasets;
     std::size_t dataset_count = 0;
+
+    // Separate from `datasets` so log_data() never loops over them
+    std::array<std::shared_ptr<DatasetBase>, LoggerConfig::max_event_dataset_number> event_datasets;
+    std::size_t event_dataset_count = 0;
 
     bool file_is_open; 
     std::string file_path;

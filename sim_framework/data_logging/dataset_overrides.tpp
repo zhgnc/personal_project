@@ -3,7 +3,6 @@
 
 #include "../../sim_framework/data_logging/dataset_overrides.hpp"
 #include "../../sim_framework/data_logging/hdf5_mutex.hpp"
-#include "../../sim_framework/data_logging/logger_config.hpp"
 #include <H5Cpp.h>
 #include "../../math//math.hpp"
 
@@ -59,17 +58,12 @@ DatasetOverrides<T, buffer_length>::DatasetOverrides(const std::string& name,
     dataset_name    = name;
     group_path      = full_group_path;
     logging_rate    = record_rate_hz;
-    logging_dt_usec = 0;
-    logs_on_event   = record_rate_hz == LoggerConfig::event_dataset_rate_hz;
+    logging_dt_usec = static_cast<uint64_t>(sec2usec / logging_rate);
     buffer_index    = 0;
     hdf5_file_ptr   = file;
     hdf5_data_type  = HDF5Type<T>::get();
     data_ptr        = data_pointer;
     group           = hdf5_file_ptr->openGroup(group_path);
-
-    if (logs_on_event == false) {
-        logging_dt_usec = static_cast<uint64_t>(sec2usec / logging_rate);
-    }
 }
 
 template<typename T, std::size_t buffer_length>
@@ -107,7 +101,7 @@ void DatasetOverrides<T, buffer_length>::create_dataset() {
 
 template<typename T, std::size_t buffer_length>
 void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& current_sim_time_usec) {
-    if (logs_on_event == true || current_sim_time_usec % logging_dt_usec != 0) {
+    if (current_sim_time_usec % logging_dt_usec != 0) {
         return;
     }
 

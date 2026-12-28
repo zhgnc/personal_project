@@ -36,7 +36,7 @@ bool CommandRegistry::send_command(const std::string& full_name, const CommandAr
     bool command_was_accepted   = record.command_code(arguments); // User defined code
 
     if (command_log != nullptr) {
-        command_log->record(full_name, arguments_text(arguments), command_was_accepted);
+        command_log->record(full_name, command_was_accepted);
     }
 
     return command_was_accepted;
@@ -228,53 +228,4 @@ std::string CommandRegistry::number_text(const CommandValue& value, std::size_t 
     }
 
     return std::format("{}", value.numbers[index]);
-}
-
-std::string CommandRegistry::value_text(const CommandValue& value) {
-    bool value_is_one_number = value.rows == 1 && value.columns == 1;
-    bool value_is_matrix     = value.columns > 1;
-
-    if (value_is_one_number == true) {
-        return number_text(value, 0);
-    }
-
-    std::string text = "{";
-
-    for (std::size_t row = 0; row < value.rows; row++) {
-        if (row > 0) {
-            text += ", ";
-        }
-
-        if (value_is_matrix == true) {
-            text += "{";
-        }
-
-        for (std::size_t column = 0; column < value.columns; column++) {
-            if (column > 0) {
-                text += ", ";
-            }
-
-            text += number_text(value, row * value.columns + column);
-        }
-
-        if (value_is_matrix == true) {
-            text += "}";
-        }
-    }
-
-    return text + "}";
-}
-
-std::string CommandRegistry::arguments_text(const CommandArguments& arguments) {
-    std::string text;
-
-    for (std::size_t i = 0; i < arguments.count; i++) {
-        if (i > 0) {
-            text += ", ";
-        }
-
-        text += value_text(arguments.values[i]);
-    }
-
-    return text;
 }

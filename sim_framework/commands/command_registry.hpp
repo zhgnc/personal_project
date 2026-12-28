@@ -59,12 +59,10 @@ private:
     std::string unknown_command_message(const std::string& full_name) const;
     static std::string check_argument(const CommandArgumentType& type, const CommandValue& value);
 
-    // Text for messages, the report, and the log
+    // Text for messages and the report
     static std::string signature_of(const CommandRecord& record);
     static std::string describe_value(const CommandValue& value);
     static std::string number_text(const CommandValue& value, std::size_t index);
-    static std::string value_text(const CommandValue& value);
-    static std::string arguments_text(const CommandArguments& arguments);
 
     std::array<CommandRecord, SimConfig::max_command_number> command_records;
     std::size_t command_record_count = 0;

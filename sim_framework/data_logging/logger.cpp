@@ -21,6 +21,10 @@ Logger::~Logger() {
         datasets[i].reset();
     }
 
+    for (std::size_t i = 0; i < event_dataset_count; i++) {
+        event_datasets[i].reset();
+    }
+
     hdf5_file_ptr.reset();
 }
 
@@ -56,6 +60,10 @@ void Logger::close_file() {
     
     for (std::size_t i = 0; i < dataset_count; ++i) {
         datasets[i]->flush_buffer();
+    }
+
+    for (std::size_t i = 0; i < event_dataset_count; i++) {
+        event_datasets[i]->flush_buffer();
     }
 
     verify_file_exists();
@@ -109,9 +117,9 @@ void Logger::log_data(const uint64_t &sim_time_usec) {
 
 // Not locked for the same reason as log_data()
 void Logger::log_event(const std::string& full_group_path) {
-    for (std::size_t i = 0; i < dataset_count; i++) {
-        if (datasets[i]->logs_on_event == true && datasets[i]->group_path == full_group_path) {
-            datasets[i]->log_value();
+    for (std::size_t i = 0; i < event_dataset_count; i++) {
+        if (event_datasets[i]->group_path == full_group_path) {
+            event_datasets[i]->log_value();
         }
     }
 }

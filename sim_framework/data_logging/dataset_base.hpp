@@ -20,7 +20,6 @@ public:
 
     double logging_rate;
     uint64_t logging_dt_usec;
-    bool logs_on_event; // Only logged by Logger::log_event(), never at a rate
     double sec2usec = 1e6;
 
     std::shared_ptr<H5::H5File> hdf5_file_ptr;

@@ -49,7 +49,7 @@ struct DataTraits<rot_vec<T>> {
 };
 
 template<typename T, std::size_t buffer_length>
-class DatasetOverrides : public DatasetBase {
+class DatasetOverrides final : public DatasetBase {
 public:
     DatasetOverrides(const std::string& name,
                      const std::string& full_group_path,
