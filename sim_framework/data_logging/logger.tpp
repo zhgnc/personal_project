@@ -33,6 +33,11 @@ void Logger::add_dataset(const std::string& dataset_name,
 };
 
 template<typename T>
+void Logger::add_event_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference) {
+    add_dataset(dataset_name, full_group_path, data_reference, LoggerConfig::event_dataset_rate_hz);
+}
+
+template<typename T>
 void Logger::write_attribute(const std::string& object_path,
                              const std::string& attribute_name,
                              const T& value)

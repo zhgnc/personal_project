@@ -80,6 +80,7 @@ public:
         io.tlm("f", f);
         io.tlm("iv", iv);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {
         // The subscriber's scaled copies must never write back into this app's members
@@ -125,6 +126,7 @@ public:
         io.sub("f_tripled", f_tripled);
         io.sub("iv_scaled", iv_scaled);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {
         bool right = rate_dps == rate_plain * rad2deg;
@@ -227,6 +229,7 @@ public:
         matrix_reads_right += right ? 1 : 0;
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}

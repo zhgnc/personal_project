@@ -10,6 +10,7 @@ class DatasetBase {
 public:
     virtual void create_dataset() = 0;
     virtual void log_if_needed(const uint64_t &sim_time_usec) = 0;
+    virtual void log_value() = 0;
     virtual void flush_buffer()  = 0;
     
     virtual ~DatasetBase() = default;
@@ -19,6 +20,7 @@ public:
 
     double logging_rate;
     uint64_t logging_dt_usec;
+    bool logs_on_event; // Only logged by Logger::log_event(), never at a rate
     double sec2usec = 1e6;
 
     std::shared_ptr<H5::H5File> hdf5_file_ptr;

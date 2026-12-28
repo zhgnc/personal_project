@@ -226,6 +226,25 @@ void SimManager::validate_apps() {
     if (print_io_report == true) {
         std::cout << validation_registry->io_report() << "\n";
     }
+
+    validate_commands();
+}
+
+void SimManager::validate_commands() {
+    std::unique_ptr<CommandRegistry> validation_registry = std::make_unique<CommandRegistry>();
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        validation_registry->add_app(app_prototypes[i].prototype->name());
+
+        CommandDeclarations cmd(*validation_registry);
+        app_prototypes[i].prototype->declare_commands(cmd); // User defined code
+    }
+
+    validation_registry->throw_if_errors();
+
+    if (print_io_report == true && validation_registry->command_count() > 0) {
+        std::cout << validation_registry->command_report() << "\n";
+    }
 }
 
 // Worker function executed by each thread in the pool. Each worker claims 

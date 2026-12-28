@@ -49,6 +49,7 @@ public:
     void configure_model(ConfigDeclarations&) override {}
     void initialize(SimControl&) override {}
     void declare_io(IoDeclarations& io) override { io.tlm("value", value); }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override { steps++; value = steps; }
     void teardown(SimControl&) override {}
 };
@@ -61,6 +62,7 @@ public:
     void configure_model(ConfigDeclarations&) override {}
     void initialize(SimControl&) override {}
     void declare_io(IoDeclarations& io) override { io.sub("value", value); }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override {
         double expected = 1.0 + 5.0 * steps;
         subscriber_saw_wrong_value += value == expected ? 0 : 1;

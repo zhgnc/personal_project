@@ -26,13 +26,17 @@ public:
     void add_group(const std::string& path_to_group);
     void print_file_tree(const bool& print_file_attributes);
     void log_data(const uint64_t &sim_time_usec);
+    void log_event(const std::string& full_group_path); // Adds one row to every event dataset in the group
 
     template<typename T>
     void add_dataset(const std::string& dataset_name, 
                      const std::string& full_group_path, 
                      const T& data_reference, 
                      const double record_rate_hz);
-    
+
+    template<typename T>
+    void add_event_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference);
+
     template<typename T>
     void write_attribute(const std::string& group_path,
                          const std::string& attribute_name,

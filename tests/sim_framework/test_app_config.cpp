@@ -65,6 +65,7 @@ public:
         seed = config.get_seed(1);
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {
@@ -92,6 +93,7 @@ public:
         if (gain <= 0.0) { throw std::runtime_error("StrictApp: gain must be positive"); }
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
@@ -103,6 +105,7 @@ public:
     double start_value = 0.0;
     void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations& io) override { io.tlm("start_value", start_value); }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {
         initialize_order_wrong += initialize_count.load() % 2 == 0 ? 0 : 1;
         initialize_count++;
@@ -118,6 +121,7 @@ public:
     double leader_start = -1.0;
     void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations& io) override { io.sub("leader_start", leader_start); }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {
         initialize_order_wrong += initialize_count.load() % 2 == 1 ? 0 : 1;
         initialize_count++;

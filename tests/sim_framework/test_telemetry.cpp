@@ -46,6 +46,7 @@ public:
         io.tlm("value", value);
         io.tlm_debug("debug_value", debug_value);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override { steps++; value = steps; debug_value = -steps; }
     void teardown(SimControl&) override {}
 };
@@ -63,6 +64,7 @@ public:
         io.tlm_debug("seen", seen);
         io.tlm("flag", flag);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override { seen = value; flag = true; }
     void teardown(SimControl&) override {}
 };
@@ -74,6 +76,7 @@ public:
     void configure_model(ConfigDeclarations&) override {}
     void initialize(SimControl&) override {}
     void declare_io(IoDeclarations& io) override { io.tlm("value", value); }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
 };
@@ -90,6 +93,7 @@ public:
         io.tlm("six", six);
         io.tlm("attitude", attitude);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
 };

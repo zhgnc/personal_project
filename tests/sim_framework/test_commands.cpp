@@ -1,0 +1,586 @@
+// Commands: defining them in declare_commands(), sending them, their checks and messages, and the HDF5 command log
+#include <gtest/gtest.h>
+
+#include "sim_framework/sim_includes.hpp"
+#include "sim_framework/data_logging/read_hdf5_data.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace command_tests {
+
+static bool contains(const std::string& text, const std::string& piece) {
+    return text.find(piece) != std::string::npos;
+}
+
+static std::string test_folder(const std::string& name) {
+    std::string dir = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/commands/" + name;
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
+// ---- What a script would send ----
+
+static CommandValue number(double value) {
+    CommandValue sent;
+    sent.numbers[0] = value;
+    return sent;
+}
+
+static CommandValue boolean(bool value) {
+    CommandValue sent = number(value ? 1.0 : 0.0);
+    sent.is_bool = true;
+    return sent;
+}
+
+static CommandValue grid(std::size_t rows, std::size_t columns, const std::vector<double>& numbers) {
+    CommandValue sent;
+    sent.rows    = rows;
+    sent.columns = columns;
+    for (std::size_t i = 0; i < numbers.size(); i++) { sent.numbers[i] = numbers[i]; }
+    return sent;
+}
+
+static CommandValue list(const std::vector<double>& numbers) {
+    return grid(numbers.size(), 1, numbers);
+}
+
+static CommandArguments args(const std::vector<CommandValue>& values = {}) {
+    CommandArguments arguments;
+    for (const CommandValue& value : values) {
+        arguments.values[arguments.count] = value;
+        arguments.count++;
+    }
+    return arguments;
+}
+
+// ---- Apps ----
+
+// No ports and no config, so each app below only shows its commands
+class CommandOnlyApp : public SimAppBase {
+public:
+    using SimAppBase::SimAppBase;
+    void configure_model(ConfigDeclarations&) override {}
+    void declare_io(IoDeclarations&) override {}
+    void initialize(SimControl&) override {}
+    void step(SimControl&) override {}
+    void teardown(SimControl&) override {}
+};
+
+class SensorApp : public CommandOnlyApp {
+public:
+    using CommandOnlyApp::CommandOnlyApp;
+    double noise = 1.0;
+    int resets   = 0;
+    void declare_commands(CommandDeclarations& cmd) override {
+        cmd.def("set_noise", [this](double sigma) {
+            if (sigma < 0.0) {
+                return false;
+            }
+
+            noise = sigma;
+            return true;
+        });
+
+        cmd.def("reset", [this] {
+            noise = 1.0;
+            resets++;
+            return true;
+        });
+    }
+};
+
+class EveryTypeApp : public CommandOnlyApp {
+public:
+    using CommandOnlyApp::CommandOnlyApp;
+    double a_double   = 0.0;
+    float a_float     = 0.0f;
+    int an_int        = 0;
+    uint8_t a_uint8   = 0;
+    int64_t an_int64  = 0;
+    bool a_bool       = false;
+    int calls         = 0;
+    vector<double, 3> a_vector;
+    vector<int, 2> an_int_vector;
+    matrix<double, 2, 3> a_matrix;
+    quat<double> a_quat;
+    rot_vec<double> a_rot_vec;
+    std::vector<double> eight;
+    void declare_commands(CommandDeclarations& cmd) override {
+        cmd.def("set_double",     [this](double value)  { a_double = value; calls++; return true; });
+        cmd.def("set_float",      [this](float value)   { a_float  = value; calls++; return true; });
+        cmd.def("set_int",        [this](int value)     { an_int   = value; calls++; return true; });
+        cmd.def("set_uint8",      [this](uint8_t value) { a_uint8  = value; calls++; return true; });
+        cmd.def("set_int64",      [this](int64_t value) { an_int64 = value; calls++; return true; });
+        cmd.def("set_bool",       [this](bool value)    { a_bool   = value; calls++; return true; });
+        cmd.def("set_vector",     [this](const vector<double, 3>& value)    { a_vector      = value; calls++; return true; });
+        cmd.def("set_int_vector", [this](const vector<int, 2>& value)       { an_int_vector = value; calls++; return true; });
+        cmd.def("set_matrix",     [this](const matrix<double, 2, 3>& value) { a_matrix      = value; calls++; return true; });
+        cmd.def("set_quat",       [this](const quat<double>& value)         { a_quat        = value; calls++; return true; });
+        cmd.def("set_rot_vec",    [this](const rot_vec<double>& value)      { a_rot_vec     = value; calls++; return true; });
+        cmd.def("set_mixed",      [this](int index, bool enabled, const vector<double, 3>& value) {
+            an_int   = index;
+            a_bool   = enabled;
+            a_vector = value;
+            calls++;
+            return true;
+        });
+        cmd.def("set_eight", [this](double a, double b, double c, double d, double e, double f, double g, double h) {
+            eight = {a, b, c, d, e, f, g, h};
+            calls++;
+            return true;
+        });
+    }
+};
+
+class NoCommandsApp : public CommandOnlyApp {
+public:
+    using CommandOnlyApp::CommandOnlyApp;
+    void declare_commands(CommandDeclarations&) override {}
+};
+
+class BadNamesApp : public CommandOnlyApp {
+public:
+    using CommandOnlyApp::CommandOnlyApp;
+    void declare_commands(CommandDeclarations& cmd) override {
+        cmd.def("reset",     [] { return true; });
+        cmd.def("reset",     [](double) { return true; });
+        cmd.def("set noise", [](double) { return true; });
+        cmd.def("",          [] { return true; });
+    }
+};
+
+class TooManyCommandsApp : public CommandOnlyApp {
+public:
+    using CommandOnlyApp::CommandOnlyApp;
+    void declare_commands(CommandDeclarations& cmd) override {
+        for (std::size_t i = 0; i <= SimConfig::max_command_number; i++) {
+            cmd.def("command_" + std::to_string(i), [] { return true; });
+        }
+    }
+};
+
+// Same calls the framework makes for each app
+static void add_app(CommandRegistry& registry, SimAppBase& app) {
+    registry.add_app(app.name());
+    CommandDeclarations cmd(registry);
+    app.declare_commands(cmd);
+}
+
+static std::string error_from_sending(CommandRegistry& registry, const std::string& full_name, const CommandArguments& arguments) {
+    try {
+        registry.send_command(full_name, arguments);
+    } catch (const std::exception& error) {
+        return error.what();
+    }
+    return "";
+}
+
+// ---- Sending ----
+
+TEST(Commands, ReturnsWhatTheAppsCodeReturns) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    SensorApp gyro("gyro", 1, "");
+    add_app(*registry, gyro);
+
+    EXPECT_TRUE(registry->send_command("gyro.set_noise", args({number(0.5)})));
+    EXPECT_EQ(gyro.noise, 0.5) << "the command has already run when send_command() returns";
+
+    EXPECT_FALSE(registry->send_command("gyro.set_noise", args({number(-1.0)})));
+    EXPECT_EQ(gyro.noise, 0.5) << "a rejected command changed nothing";
+
+    EXPECT_TRUE(registry->send_command("gyro.reset", args()));
+    EXPECT_EQ(gyro.noise, 1.0);
+    EXPECT_EQ(gyro.resets, 1);
+}
+
+TEST(Commands, SameAppClassTwice) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    SensorApp gyro_x("gyro_x", 1, "");
+    SensorApp gyro_y("gyro_y", 2, "");
+    add_app(*registry, gyro_x);
+    add_app(*registry, gyro_y);
+
+    EXPECT_NO_THROW(registry->throw_if_errors()) << "two apps can define the same command name";
+    EXPECT_EQ(registry->command_count(), 4u);
+
+    registry->send_command("gyro_y.set_noise", args({number(0.25)}));
+    EXPECT_EQ(gyro_x.noise, 1.0);
+    EXPECT_EQ(gyro_y.noise, 0.25);
+}
+
+// Each Monte Carlo run copies the apps, then declares commands on its own copy
+TEST(Commands, ActOnTheRunsOwnCopyOfTheApp) {
+    SensorApp prototype("gyro", 1, "");
+    std::unique_ptr<CommandRegistry> prototype_registry = std::make_unique<CommandRegistry>();
+    add_app(*prototype_registry, prototype);
+
+    SensorApp run_copy(prototype);
+    std::unique_ptr<CommandRegistry> run_registry = std::make_unique<CommandRegistry>();
+    add_app(*run_registry, run_copy);
+
+    run_registry->send_command("gyro.set_noise", args({number(0.125)}));
+    EXPECT_EQ(run_copy.noise, 0.125);
+    EXPECT_EQ(prototype.noise, 1.0);
+}
+
+TEST(Commands, ConvertsEveryArgumentType) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    EveryTypeApp app("app", 1, "");
+    add_app(*registry, app);
+
+    EXPECT_TRUE(registry->send_command("app.set_double", args({number(1e-4)})));
+    EXPECT_TRUE(registry->send_command("app.set_float",  args({number(0.5)})));
+    EXPECT_TRUE(registry->send_command("app.set_int",    args({number(-7.0)})));
+    EXPECT_TRUE(registry->send_command("app.set_uint8",  args({number(255.0)})));
+    EXPECT_TRUE(registry->send_command("app.set_int64",  args({number(9007199254740992.0)})));
+    EXPECT_TRUE(registry->send_command("app.set_bool",   args({boolean(true)})));
+    EXPECT_EQ(app.a_double, 1e-4);
+    EXPECT_EQ(app.a_float,  0.5f);
+    EXPECT_EQ(app.an_int,   -7);
+    EXPECT_EQ(app.a_uint8,  255);
+    EXPECT_EQ(app.an_int64, 9007199254740992);
+    EXPECT_TRUE(app.a_bool);
+
+    EXPECT_TRUE(registry->send_command("app.set_vector",     args({list({1.0, 2.0, 3.0})})));
+    EXPECT_TRUE(registry->send_command("app.set_int_vector", args({list({4.0, 5.0})})));
+    EXPECT_TRUE(registry->send_command("app.set_rot_vec",    args({list({0.1, 0.2, 0.3})})));
+    for (std::size_t i = 0; i < 3; i++) {
+        EXPECT_EQ(app.a_vector(i),  1.0 + static_cast<double>(i));
+        EXPECT_EQ(app.a_rot_vec(i), std::vector<double>({0.1, 0.2, 0.3})[i]);
+    }
+    EXPECT_EQ(app.an_int_vector(0), 4);
+    EXPECT_EQ(app.an_int_vector(1), 5);
+
+    EXPECT_TRUE(registry->send_command("app.set_matrix", args({grid(2, 3, {1.0, 2.0, 3.0, 4.0, 5.0, 6.0})})));
+    EXPECT_EQ(app.a_matrix(0, 2), 3.0) << "numbers are sent row by row";
+    EXPECT_EQ(app.a_matrix(1, 0), 4.0) << "numbers are sent row by row";
+
+    EXPECT_TRUE(registry->send_command("app.set_quat", args({list({0.0, 0.0, 2.0, 2.0})})));
+    EXPECT_EQ(app.a_quat(2), 2.0) << "the framework does not normalize quaternions";
+    EXPECT_EQ(app.a_quat(3), 2.0) << "the framework does not normalize quaternions";
+}
+
+TEST(Commands, SeveralArgumentsKeepTheirOrder) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    EveryTypeApp app("app", 1, "");
+    add_app(*registry, app);
+
+    EXPECT_TRUE(registry->send_command("app.set_mixed", args({number(3.0), boolean(true), list({7.0, 8.0, 9.0})})));
+    EXPECT_EQ(app.an_int, 3);
+    EXPECT_TRUE(app.a_bool);
+    EXPECT_EQ(app.a_vector(2), 9.0);
+
+    static_assert(SimConfig::max_command_argument_number == 8, "set_eight is meant to use every argument");
+    EXPECT_TRUE(registry->send_command("app.set_eight", args({number(1), number(2), number(3), number(4),
+                                                              number(5), number(6), number(7), number(8)})));
+    EXPECT_EQ(app.eight, std::vector<double>({1, 2, 3, 4, 5, 6, 7, 8}));
+}
+
+// ---- Mistakes in the sender ----
+
+TEST(Commands, UnknownCommands) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    SensorApp gyro("gyro", 1, "");
+    NoCommandsApp logger("logger", 2, "");
+    add_app(*registry, gyro);
+    add_app(*registry, logger);
+
+    EXPECT_EQ(registry->check_command("gyro.set_noize", args({number(1.0)})),
+              "There is no command 'gyro.set_noize' (commands of 'gyro': set_noise, reset)");
+    EXPECT_EQ(registry->check_command("gyr.set_noise", args({number(1.0)})),
+              "There is no command 'gyr.set_noise': No enabled app is named 'gyr' (commands are sent as 'app_name.command_name')");
+    EXPECT_EQ(registry->check_command("set_noise", args({number(1.0)})),
+              "There is no command 'set_noise': No enabled app is named 'set_noise' (commands are sent as 'app_name.command_name')");
+    EXPECT_EQ(registry->check_command("logger.reset", args()), "There is no command 'logger.reset': App 'logger' defines no commands");
+}
+
+TEST(Commands, WrongArguments) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    EveryTypeApp app("app", 1, "");
+    add_app(*registry, app);
+
+    struct Mistake {
+        const char* command;
+        CommandArguments arguments;
+        const char* message;
+    };
+
+    const std::vector<Mistake> mistakes = {
+        // Count
+        {"app.set_double", args(),                             "app.set_double(double) takes 1 argument(s), got 0"},
+        {"app.set_double", args({number(1.0), number(2.0)}),   "app.set_double(double) takes 1 argument(s), got 2"},
+        // Kind
+        {"app.set_double", args({boolean(true)}),              "app.set_double(double): Argument 1 must be double, got a bool"},
+        {"app.set_bool",   args({number(1.0)}),                "app.set_bool(bool): Argument 1 must be bool, got a number"},
+        // Shape
+        {"app.set_vector", args({number(1.0)}),                "app.set_vector(vector<double, 3>): Argument 1 must be vector<double, 3>, got a number"},
+        {"app.set_vector", args({list({1.0, 2.0})}),           "app.set_vector(vector<double, 3>): Argument 1 must be vector<double, 3>, got a list of 2 numbers"},
+        {"app.set_double", args({list({1.0, 2.0})}),           "app.set_double(double): Argument 1 must be double, got a list of 2 numbers"},
+        {"app.set_quat",   args({list({1.0, 2.0, 3.0})}),      "app.set_quat(quat<double>): Argument 1 must be quat<double>, got a list of 3 numbers"},
+        {"app.set_matrix", args({grid(3, 2, {1, 2, 3, 4, 5, 6})}), "Argument 1 must be matrix<double, 2, 3>, got a 3x2 matrix of numbers"},
+        // Whole numbers and their range
+        {"app.set_int",    args({number(2.5)}),                "app.set_int(int32_t): Argument 1 must be int32_t, got 2.5, which is not a whole number"},
+        {"app.set_int",    args({number(std::nan(""))}),       "which is not a whole number"},
+        {"app.set_uint8",  args({number(256.0)}),              "app.set_uint8(uint8_t): Argument 1 must be uint8_t, got 256, which is outside 0 to 255"},
+        {"app.set_uint8",  args({number(-1.0)}),               "app.set_uint8(uint8_t): Argument 1 must be uint8_t, got -1, which is outside 0 to 255"},
+        {"app.set_int",    args({number(std::numeric_limits<double>::infinity())}), "which is outside -2147483648 to 2147483647"},
+        {"app.set_int64",  args({number(1e17)}),               "which is outside -9007199254740992 to 9007199254740992"},
+        {"app.set_int_vector", args({list({1.0, 2.5})}),       "Argument 1 must be vector<int32_t, 2>, got 2.5, which is not a whole number"},
+        // The argument at fault is named
+        {"app.set_mixed",  args({number(1.0), number(1.0), list({1.0, 2.0, 3.0})}), "Argument 2 must be bool, got a number"},
+    };
+
+    for (const Mistake& mistake : mistakes) {
+        std::string checked = registry->check_command(mistake.command, mistake.arguments);
+        std::string thrown  = error_from_sending(*registry, mistake.command, mistake.arguments);
+
+        EXPECT_TRUE(contains(checked, mistake.message)) << "expected: " << mistake.message << "\n     got: " << checked;
+        EXPECT_EQ(thrown, "[COMMANDS] " + checked) << "sending throws what check_command() reports";
+    }
+
+    EXPECT_EQ(app.calls, 0) << "the app's code never runs with bad arguments";
+}
+
+TEST(Commands, CheckCommandDoesNotRunIt) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    SensorApp gyro("gyro", 1, "");
+    add_app(*registry, gyro);
+
+    EXPECT_EQ(registry->check_command("gyro.set_noise", args({number(0.5)})), "");
+    EXPECT_EQ(registry->check_command("gyro.set_noise", args({number(-1.0)})), "") << "rejecting is up to the app, not the check";
+    EXPECT_EQ(gyro.noise, 1.0);
+}
+
+// ---- Defining ----
+
+TEST(Commands, BadDefinitionsAreAllReported) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    BadNamesApp app("app", 1, "");
+    add_app(*registry, app);
+
+    std::string message;
+    try { registry->throw_if_errors(); } catch (const IoWiringError& error) { message = error.what(); }
+
+    EXPECT_TRUE(contains(message, "[COMMANDS] Command definitions: 3 error(s):")) << message;
+    EXPECT_TRUE(contains(message, "app: Command 'reset' is defined more than once")) << message;
+    EXPECT_TRUE(contains(message, "app: Command name 'set noise' is invalid: contains a space")) << message;
+    EXPECT_TRUE(contains(message, "app: Command name '' is invalid: name is empty")) << message;
+    EXPECT_EQ(registry->command_count(), 1u);
+}
+
+TEST(Commands, TooManyCommandsNamesTheLimit) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    TooManyCommandsApp app("app", 1, "");
+
+    std::string message;
+    try { add_app(*registry, app); } catch (const std::logic_error& error) { message = error.what(); }
+
+    EXPECT_TRUE(contains(message, "SimConfig::max_command_number")) << message;
+}
+
+TEST(Commands, ReportListsEverySignature) {
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    SensorApp gyro("gyro", 1, "");
+    EveryTypeApp app("app", 2, "");
+    add_app(*registry, gyro);
+    add_app(*registry, app);
+
+    std::string report = registry->command_report();
+    EXPECT_TRUE(contains(report, "[COMMANDS] 15 command(s)")) << report;
+    EXPECT_TRUE(contains(report, "    gyro.set_noise(double)\n")) << report;
+    EXPECT_TRUE(contains(report, "    gyro.reset()\n")) << report;
+    EXPECT_TRUE(contains(report, "    app.set_mixed(int32_t, bool, vector<double, 3>)\n")) << report;
+}
+
+// ---- The HDF5 log ----
+
+TEST(Commands, LogsEveryCommandInOrder) {
+    std::string file_path = test_folder("log") + "/log.hdf5";
+    double sim_time_sec   = 0.0;
+
+    SensorApp gyro("gyro", 1, "");
+    EveryTypeApp app("app", 2, "");
+
+    {
+        Logger logger(file_path);
+        CommandLog command_log(logger, sim_time_sec);
+        std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+        add_app(*registry, gyro);
+        add_app(*registry, app);
+        registry->attach_log(command_log);
+
+        sim_time_sec = 0.2;
+        registry->send_command("gyro.set_noise", args({number(1e-5)}));
+        registry->send_command("gyro.set_noise", args({number(-1.0)}));
+        sim_time_sec = 10.0;
+        registry->send_command("gyro.reset", args());
+        registry->send_command("app.set_mixed", args({number(3.0), boolean(false), list({1.0, 2.5, 0.0})}));
+        registry->send_command("app.set_matrix", args({grid(2, 3, {1, 2, 3, 4, 5, 6})}));
+
+        // Mistakes never ran, so they are not in the log
+        error_from_sending(*registry, "gyro.set_noize", args());
+        error_from_sending(*registry, "gyro.set_noise", args());
+    }
+
+    EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/sim/commands/sim_time_sec"), std::vector<double>({0.2, 0.2, 10.0, 10.0, 10.0}));
+    EXPECT_EQ(read_hdf5_dataset<std::string>(file_path, "/sim/commands/command"),
+              std::vector<std::string>({"gyro.set_noise", "gyro.set_noise", "gyro.reset", "app.set_mixed", "app.set_matrix"}));
+    EXPECT_EQ(read_hdf5_dataset<std::string>(file_path, "/sim/commands/arguments"),
+              std::vector<std::string>({"1e-05", "-1", "", "3, false, {1, 2.5, 0}", "{{1, 2, 3}, {4, 5, 6}}"}));
+    EXPECT_EQ(read_hdf5_dataset<uint8_t>(file_path, "/sim/commands/accepted"), std::vector<uint8_t>({1, 0, 1, 1, 1}));
+}
+
+// The datasets write in blocks of dataset_buffer_length rows
+TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
+    std::string file_path = test_folder("long_log") + "/log.hdf5";
+    double sim_time_sec   = 0.0;
+    std::size_t sent      = 2 * LoggerConfig::dataset_buffer_length + 7;
+
+    {
+        Logger logger(file_path);
+        CommandLog command_log(logger, sim_time_sec);
+
+        for (std::size_t i = 0; i < sent; i++) {
+            sim_time_sec = static_cast<double>(i);
+            command_log.record("app.command_with_a_long_name_" + std::to_string(i), std::to_string(i), i % 2 == 0);
+        }
+    }
+
+    std::vector<double> times         = read_hdf5_dataset<double>(file_path, "/sim/commands/sim_time_sec");
+    std::vector<std::string> commands = read_hdf5_dataset<std::string>(file_path, "/sim/commands/command");
+    std::vector<uint8_t> accepted     = read_hdf5_dataset<uint8_t>(file_path, "/sim/commands/accepted");
+
+    ASSERT_EQ(times.size(), sent);
+    ASSERT_EQ(commands.size(), sent);
+    ASSERT_EQ(accepted.size(), sent);
+
+    for (std::size_t i = 0; i < sent; i++) {
+        ASSERT_EQ(times[i], static_cast<double>(i));
+        ASSERT_EQ(commands[i], "app.command_with_a_long_name_" + std::to_string(i));
+        ASSERT_EQ(accepted[i], i % 2 == 0 ? 1 : 0);
+    }
+}
+
+TEST(Commands, EventDatasetsAreSeparateFromRateDatasets) {
+    std::string file_path = test_folder("event_datasets") + "/log.hdf5";
+    double at_a_rate      = 1.0;
+    double on_event       = 2.0;
+    double other_event    = 3.0;
+
+    {
+        Logger logger(file_path);
+        logger.add_group("/rate");
+        logger.add_group("/event");
+        logger.add_group("/other");
+        logger.add_dataset("value", "/rate", at_a_rate, 1.0);
+        logger.add_event_dataset("value", "/event", on_event);
+        logger.add_event_dataset("value", "/other", other_event);
+
+        logger.log_data(0);
+        logger.log_data(1000000);
+        logger.log_data(2000000);
+        logger.log_event("/event");
+        logger.log_event("/rate");
+    }
+
+    EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/rate/value").size(), 3u)  << "log_event() leaves rate datasets alone";
+    EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/event/value").size(), 1u) << "log_data() leaves event datasets alone";
+    EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/other/value").size(), 0u) << "log_event() only logs its own group";
+}
+
+// ---- Through SimManager ----
+
+struct SimResult {
+    std::string error;
+    std::string console;
+    std::string output_dir;
+};
+
+static SimResult run_sim(const std::string& name, const std::string& manifest_apps, bool print_io_report) {
+    std::string dir = test_folder(name);
+    SimResult result;
+    result.output_dir = dir + "/out";
+    std::filesystem::create_directories(result.output_dir);
+
+    std::ofstream(dir + "/app.yaml") << "input_mapping: []\napp_config: {}\n";
+    std::ofstream(dir + "/manifest.yaml") << "apps:\n" << manifest_apps;
+    std::ofstream(dir + "/sim.yaml") <<
+        "sim_start_time_sec: 0.0\nsim_stop_time_sec: 1.0\nsimulation_rate_hz: 5.0\n"
+        "number_of_monte_carlo_runs: 2\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
+        "print_hdf5_file_format: true\nprint_hdf5_attributes_in_file_format: true\n"
+        "print_io_report: " << (print_io_report ? "true" : "false") << "\nsim_stats_report_level: 1\n"
+        "base_logging_file_name: \"commands\"\nlogging_file_save_directory: \"" << result.output_dir << "\"\n"
+        "app_manifest: \"" << dir << "/manifest.yaml\"\n";
+
+    AppClassList available_apps = {
+        make_app_class_factory<SensorApp>("SensorApp"),
+        make_app_class_factory<NoCommandsApp>("NoCommandsApp"),
+        make_app_class_factory<BadNamesApp>("BadNamesApp"),
+    };
+
+    testing::internal::CaptureStdout();
+    try {
+        SimManager manager(dir + "/sim.yaml", available_apps);
+        manager.run();
+    } catch (const std::exception& error) {
+        result.error = error.what();
+    }
+    result.console = testing::internal::GetCapturedStdout();
+
+    return result;
+}
+
+static std::string manifest_app(const std::string& name, const std::string& class_name, int priority) {
+    return "  - { name: " + name + ", class: " + class_name + ", enabled: true, priority: " + std::to_string(priority) +
+           ", execution_rate_hz: 5.0, tlm_level: off, tlm_rate_hz: 1.0, config_file: app.yaml }\n";
+}
+
+TEST(Commands, SimWithCommandsHasALogInEveryRun) {
+    SimResult result = run_sim("sim", manifest_app("gyro_x", "SensorApp", 1) + manifest_app("gyro_y", "SensorApp", 2), true);
+
+    EXPECT_EQ(result.error, "");
+    EXPECT_TRUE(contains(result.console, "[COMMANDS] 4 command(s)")) << result.console;
+    EXPECT_TRUE(contains(result.console, "    gyro_y.set_noise(double)\n")) << result.console;
+
+    for (const char* file_name : {"/commands_RUN_00001.hdf5", "/commands_RUN_00002.hdf5"}) {
+        for (const char* dataset : {"command", "arguments"}) {
+            EXPECT_EQ(read_hdf5_dataset<std::string>(result.output_dir + file_name, std::string("/sim/commands/") + dataset).size(), 0u);
+        }
+    }
+}
+
+TEST(Commands, SimWithoutCommandsHasNoLog) {
+    SimResult result = run_sim("sim_without", manifest_app("plain", "NoCommandsApp", 1), true);
+
+    EXPECT_EQ(result.error, "");
+    EXPECT_FALSE(contains(result.console, "[COMMANDS]")) << result.console;
+
+    H5::H5File file(result.output_dir + "/commands_RUN_00001.hdf5", H5F_ACC_RDONLY);
+    EXPECT_TRUE(file.nameExists("/sim"));
+    EXPECT_FALSE(file.nameExists("/sim/commands"));
+}
+
+TEST(Commands, CommandReportFollowsTheIoReportSetting) {
+    SimResult result = run_sim("sim_quiet", manifest_app("gyro", "SensorApp", 1), false);
+
+    EXPECT_EQ(result.error, "");
+    EXPECT_FALSE(contains(result.console, "[COMMANDS]")) << result.console;
+}
+
+TEST(Commands, BadDefinitionsStopTheSimBeforeAnyRun) {
+    SimResult result = run_sim("sim_bad", manifest_app("bad", "BadNamesApp", 1), true);
+
+    EXPECT_TRUE(contains(result.error, "bad: Command 'reset' is defined more than once")) << result.error;
+    EXPECT_FALSE(contains(result.console, "Starting run")) << result.console;
+    EXPECT_TRUE(std::filesystem::is_empty(result.output_dir));
+}
+
+}

@@ -100,6 +100,7 @@ public:
         values_by_app[name()][run] = v;
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
@@ -224,6 +225,7 @@ public:
         (void)config.get_seed(seed_index_to_ask);
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}

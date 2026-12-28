@@ -74,6 +74,7 @@ public:
         io.sub("sim_step_count",       sim_steps);
         io.sub("app_step_count",       own_steps);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {
         bool right = time_sec == start_sec && elapsed_sec == 0.0 && sim_steps == 0 && own_steps == 0;
         clock_wrong += right ? 0 : 1;
@@ -101,6 +102,7 @@ public:
         io.sub("sim_step_count", sim_steps);
         io.sub("app_step_count", own_steps);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {
         bool right = sim_steps == expected && own_steps == expected;
@@ -132,6 +134,7 @@ public:
         if (run >= 0) { run_numbers_seen |= 1 << run; }
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
@@ -147,6 +150,7 @@ public:
     int stop_after_app = 0;
     void configure_model(ConfigDeclarations& config) override { config.map("stop_after_app", stop_after_app); }
     void declare_io(IoDeclarations& io) override { io.sub("app_step_count", own_steps); }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl& sim_ctrl) override {
         StopType type = StopType::AfterCycle;
@@ -161,6 +165,7 @@ public:
     using SimAppBase::SimAppBase;
     void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override { counter_steps++; }
     void teardown(SimControl&) override {}

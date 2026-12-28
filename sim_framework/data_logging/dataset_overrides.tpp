@@ -3,6 +3,7 @@
 
 #include "../../sim_framework/data_logging/dataset_overrides.hpp"
 #include "../../sim_framework/data_logging/hdf5_mutex.hpp"
+#include "../../sim_framework/data_logging/logger_config.hpp"
 #include <H5Cpp.h>
 #include "../../math//math.hpp"
 
@@ -58,12 +59,17 @@ DatasetOverrides<T, buffer_length>::DatasetOverrides(const std::string& name,
     dataset_name    = name;
     group_path      = full_group_path;
     logging_rate    = record_rate_hz;
-    logging_dt_usec = static_cast<uint64_t>(sec2usec / logging_rate);
+    logging_dt_usec = 0;
+    logs_on_event   = record_rate_hz == LoggerConfig::event_dataset_rate_hz;
     buffer_index    = 0;
     hdf5_file_ptr   = file;
     hdf5_data_type  = HDF5Type<T>::get();
     data_ptr        = data_pointer;
     group           = hdf5_file_ptr->openGroup(group_path);
+
+    if (logs_on_event == false) {
+        logging_dt_usec = static_cast<uint64_t>(sec2usec / logging_rate);
+    }
 }
 
 template<typename T, std::size_t buffer_length>
@@ -101,10 +107,15 @@ void DatasetOverrides<T, buffer_length>::create_dataset() {
 
 template<typename T, std::size_t buffer_length>
 void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& current_sim_time_usec) {
-    if (current_sim_time_usec % logging_dt_usec != 0) {
+    if (logs_on_event == true || current_sim_time_usec % logging_dt_usec != 0) {
         return;
     }
-        
+
+    log_value();
+}
+
+template<typename T, std::size_t buffer_length>
+void DatasetOverrides<T, buffer_length>::log_value() {
     data_buffer[buffer_index] = *data_ptr;
     buffer_index += 1;
     
@@ -142,7 +153,17 @@ void DatasetOverrides<T, buffer_length>::flush_buffer() {
     
     memory_space.setExtentSimple(count.size(), count.data());
     
-    dataset.write(data_buffer.data(), hdf5_data_type, memory_space, file_space);
+    if constexpr (std::is_same_v<T, std::string> == true) {
+        std::array<const char*, buffer_length> string_pointers; // HDF5 reads variable length strings through char pointers
+
+        for (std::size_t i = 0; i < buffer_index; i++) {
+            string_pointers[i] = data_buffer[i].c_str();
+        }
+
+        dataset.write(string_pointers.data(), hdf5_data_type, memory_space, file_space);
+    } else {
+        dataset.write(data_buffer.data(), hdf5_data_type, memory_space, file_space);
+    }
 
     old_dataset_size[0] = new_dataset_size[0];
     buffer_index = 0;

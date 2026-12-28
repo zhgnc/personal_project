@@ -107,6 +107,15 @@ void Logger::log_data(const uint64_t &sim_time_usec) {
     }
 }
 
+// Not locked for the same reason as log_data()
+void Logger::log_event(const std::string& full_group_path) {
+    for (std::size_t i = 0; i < dataset_count; i++) {
+        if (datasets[i]->logs_on_event == true && datasets[i]->group_path == full_group_path) {
+            datasets[i]->log_value();
+        }
+    }
+}
+
 void Logger::print_file_tree(const bool& print_file_attributes) {
     std::lock_guard<std::recursive_mutex> lock(hdf5_mutex);
  
