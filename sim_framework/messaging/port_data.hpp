@@ -42,6 +42,12 @@ enum class PortDirection : uint8_t {
     Output,
 };
 
+enum class PortShape : uint8_t {
+    SingleValue,
+    List, // vector, quat, or rot_vec
+    Rows, // matrix
+};
+
 enum class AppTlmLevel : uint8_t {
     Off      = 0,
     Required = 1,
@@ -74,6 +80,15 @@ inline std::string port_kind_to_string(PortKind kind) {
     }
 }
 
+// How to read a port as plain numbers (see port_numbers.hpp)
+struct PortNumbers {
+    PortShape shape     = PortShape::SingleValue;
+    std::size_t rows    = 1;
+    std::size_t columns = 1;
+    bool is_bool        = false;
+    double (*read)(const void* port_data, std::size_t row, std::size_t column) = nullptr;
+};
+
 // Struct contains everything the framework knows about an input/output
 struct PortRecord {
     std::string owner_app;
@@ -85,6 +100,7 @@ struct PortRecord {
     std::size_t size_bytes = 0;                             // Required to copy data safely
     std::type_index type   = std::type_index(typeid(void)); // Required to catch mismatched connection at startup 
     std::string type_name;                                  // Required for human readable error messages
+    PortNumbers numbers;                                    // Required for scripts to read the port
 
     // Subscribe ports
     bool is_optional                   = false; 

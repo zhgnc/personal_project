@@ -1,5 +1,6 @@
 #include "app_manifest.hpp"
 
+#include "../lua_scripts/lua_script_app.hpp"
 #include "../sim_main_loop/sim_port.hpp"
 #include "../telemetry/command_log.hpp"
 
@@ -102,25 +103,57 @@ bool AppManifestParser::parse_entry(const YAML::Node& entry, std::size_t entry_n
 
     app_out.line = line;
 
-    bool name_valid      = yaml_utilities.extract_name(entry, line, "name", app_out.instance_name);
-    bool class_valid     = yaml_utilities.extract_name(entry, line, "class", app_out.class_name);
-    bool enabled_valid   = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
-    bool priority_valid  = extract_priority(entry, line, app_out.priority);
-    bool rate_valid      = extract_rate(entry, line, "execution_rate_hz", app_out.execution_rate_hz);
+    bool name_valid     = yaml_utilities.extract_name(entry, line, "name", app_out.instance_name);
+    bool class_valid    = yaml_utilities.extract_name(entry, line, "class", app_out.class_name);
+    bool enabled_valid  = yaml_utilities.extract_bool(entry, line, "enabled", app_out.enabled);
+    bool priority_valid = extract_priority(entry, line, app_out.priority);
+    bool rate_valid     = extract_rate(entry, line, "execution_rate_hz", app_out.execution_rate_hz);
+    bool settings_valid = false;
+
+    if (app_out.class_name == LuaScriptApp::class_name) {
+        settings_valid = fill_in_script_settings(entry, line, app_out);
+    } else {
+        settings_valid = extract_app_settings(entry, line, app_out);
+    }
+
+    bool valid_entry = name_valid     == true &&
+                       class_valid    == true &&
+                       enabled_valid  == true &&
+                       priority_valid == true &&
+                       rate_valid     == true &&
+                       settings_valid == true;
+
+    return valid_entry;
+}
+
+bool AppManifestParser::extract_app_settings(const YAML::Node& entry, std::size_t line, AppManifestEntry& app_out) {
     bool tlm_level_valid = extract_tlm_level(entry, line, app_out.tlm_level);
     bool tlm_rate_valid  = extract_rate(entry, line, "tlm_rate_hz", app_out.tlm_rate_hz);
     bool config_valid    = extract_config_file(entry, line, app_out.config_file);
 
-    bool valid_entry = name_valid      == true &&
-                       class_valid     == true &&
-                       enabled_valid   == true &&
-                       priority_valid  == true &&
-                       rate_valid      == true &&
-                       tlm_level_valid == true &&
-                       tlm_rate_valid  == true &&
-                       config_valid    == true;
+    return tlm_level_valid == true && tlm_rate_valid == true && config_valid == true;
+}
 
-    return valid_entry;
+// A script has no telemetry or config file of its own, so these keys are left out or left empty
+bool AppManifestParser::fill_in_script_settings(const YAML::Node& entry, std::size_t line, AppManifestEntry& app_out) {
+    std::string script_file = app_out.instance_name + ".lua";
+    bool settings_are_empty = true;
+
+    for (const char* key : {"tlm_level", "tlm_rate_hz", "config_file"}) {
+        YAML::Node value  = entry[key];
+        bool key_is_empty = value.IsDefined() == false || value.IsNull() == true || (value.IsScalar() == true && value.Scalar().empty() == true);
+
+        if (key_is_empty == true) {
+            continue;
+        }
+
+        yaml_utilities.record_error(yaml_utilities.line_label(line) + "`" + key + "` must be left empty for a " + LuaScriptApp::class_name +
+                                    ". This one runs '" + script_file + "' from the manifest's folder");
+        settings_are_empty = false;
+    }
+
+    app_out.config_file = resolve_config_path(script_file);
+    return settings_are_empty;
 }
 
 bool AppManifestParser::extract_priority(const YAML::Node& entry, std::size_t line, int& priority_out) {

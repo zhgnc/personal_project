@@ -1,5 +1,7 @@
 #include "io_registry.hpp"
 
+#include <algorithm>
+
 void IoRegistry::add_app(const std::string& app_name) {
     throw_if_app_name_is_invalid(app_name);
     throw_if_app_name_is_duplicate(app_name);
@@ -85,6 +87,34 @@ std::size_t IoRegistry::get_app_index(const std::string& app_name) const {
     }
 
     return declared_app_count;
+}
+
+const PortRecord* IoRegistry::find_tlm(std::string_view full_name) const {
+    std::size_t dot_index      = std::min(full_name.find('.'), full_name.size());
+    std::string_view app_name  = full_name.substr(0, dot_index);
+    std::string_view port_name = full_name.substr(std::min(dot_index + 1, full_name.size()));
+
+    for (std::size_t i = 0; i < port_record_count; i++) {
+        const PortRecord& record = port_records[i];
+
+        if (record.port_name == port_name && record.owner_app == app_name && record.is_input() == false) {
+            return &record;
+        }
+    }
+
+    return nullptr;
+}
+
+std::string IoRegistry::unknown_tlm_message(const std::string& full_name) const {
+    std::string message  = "There is no telemetry point '" + full_name + "'";
+    std::string app_name = full_name.substr(0, full_name.find('.'));
+
+    if (is_app_declared(app_name) == false) {
+        return message + ": No enabled app is named '" + app_name + "' (telemetry is read as 'app_name.tlm_name')";
+    }
+
+    return message + " (telemetry of '" + app_name + "': " +
+           PortMatching::list_port_names(port_records, port_record_count, app_name, PortDirection::Output) + ")";
 }
 
 std::size_t IoRegistry::find_port_index(const std::string& app_name, const std::string& port_name) const {

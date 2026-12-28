@@ -9,8 +9,13 @@
 //
 // `priority` sets the execution order (lower steps first) and must be unique
 // among enabled apps. `config_file` is relative to the manifest's own folder, and
-// every app needs one, which for a LuaScriptApp is its script. `tlm_level` is off, required, or debug (see recorder.hpp).
+// every app needs one. `tlm_level` is off, required, or debug (see recorder.hpp).
 // Every problem in the file is reported at once.
+//
+// A Lua script only has the first five keys, and runs the file in the manifest's
+// folder that has its name, here pointing_script.lua:
+//
+//     - { name: pointing_script, class: LuaScriptApp, enabled: true, priority: 5, execution_rate_hz: 5.0 }
 
 #include <array>
 #include <cstddef>
@@ -52,6 +57,8 @@ private:
     bool check_apps_is_a_list(const YAML::Node& apps);
     AppManifest read_apps(const YAML::Node& apps);
     bool parse_entry(const YAML::Node& entry, std::size_t entry_number, AppManifestEntry& app_out);
+    bool extract_app_settings(const YAML::Node& entry, std::size_t line, AppManifestEntry& app_out);
+    bool fill_in_script_settings(const YAML::Node& entry, std::size_t line, AppManifestEntry& app_out);
     bool extract_priority(const YAML::Node& entry, std::size_t line, int& priority_out);
     bool extract_rate(const YAML::Node& entry, std::size_t line, const char* key, double& rate_out);
     bool extract_tlm_level(const YAML::Node& entry, std::size_t line, AppTlmLevel& level_out);

@@ -7,10 +7,11 @@
 #include "../utilities/describe_exception.hpp"
 
 LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& script_app_name, CommandRegistry& command_registry,
-                           const double& current_sim_time_sec, uint64_t current_run_number, uint64_t random_seed)
+                           const IoRegistry& telemetry_registry, const double& current_sim_time_sec, uint64_t current_run_number, uint64_t random_seed)
 : arguments(command_registry) {
     app_name     = script_app_name;
     registry     = &command_registry;
+    io_registry  = &telemetry_registry;
     sim_time_sec = &current_sim_time_sec;
     run_number   = current_run_number;
     main_state   = make_lua_state();
@@ -24,6 +25,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     open_libraries(random_seed);
     lua_register(L, "cmd",          cmd);
     lua_register(L, "cmd_sim_time", cmd_sim_time);
+    lua_register(L, "get_tlm",      get_tlm);
     lua_register(L, "wait",         wait);
     lua_register(L, "print",        print);
 
@@ -105,6 +107,18 @@ int LuaScriptRun::cmd_sim_time(lua_State* L) {
     run_of(L).wake_time_usec = send_time_usec;
 
     return lua_yieldk(L, 0, 0, finish_waiting);
+}
+
+int LuaScriptRun::get_tlm(lua_State* L) {
+    const PortRecord* port = run_of(L).find_tlm(luaL_checkstring(L, 1));
+
+    if (port == nullptr) {
+        return luaL_error(L, "%s", run_of(L).message.c_str());
+    }
+
+    push_tlm(L, *port);
+
+    return 1;
 }
 
 int LuaScriptRun::wait(lua_State* L) {
@@ -225,6 +239,56 @@ void LuaScriptRun::read_arguments(lua_State* L, const std::string& command_name)
         if (problem.empty() == false) {
             message = "Argument " + std::to_string(i) + " of '" + command_name + "' " + problem;
         }
+    }
+}
+
+const PortRecord* LuaScriptRun::find_tlm(const char* tlm_name) {
+    if (registry == nullptr) {
+        message = "Telemetry cannot be read after the run has ended";
+        return nullptr;
+    }
+
+    const PortRecord* port = io_registry->find_tlm(tlm_name);
+
+    if (port == nullptr) {
+        message = io_registry->unknown_tlm_message(tlm_name);
+    }
+
+    return port;
+}
+
+// The same shapes cmd() takes, so a value that was read can also be sent
+void LuaScriptRun::push_tlm(lua_State* L, const PortRecord& port) {
+    if (port.numbers.shape == PortShape::SingleValue) {
+        push_number(L, port, 0, 0);
+        return;
+    }
+
+    lua_createtable(L, static_cast<int>(port.numbers.rows), 0);
+
+    for (std::size_t row = 0; row < port.numbers.rows; row++) {
+        if (port.numbers.shape == PortShape::List) {
+            push_number(L, port, row, 0);
+        } else {
+            lua_createtable(L, static_cast<int>(port.numbers.columns), 0);
+
+            for (std::size_t column = 0; column < port.numbers.columns; column++) {
+                push_number(L, port, row, column);
+                lua_rawseti(L, -2, static_cast<lua_Integer>(column + 1));
+            }
+        }
+
+        lua_rawseti(L, -2, static_cast<lua_Integer>(row + 1));
+    }
+}
+
+void LuaScriptRun::push_number(lua_State* L, const PortRecord& port, std::size_t row, std::size_t column) {
+    double number = port.numbers.read(port.data_ptr, row, column);
+
+    if (port.numbers.is_bool == true) {
+        lua_pushboolean(L, number != 0.0);
+    } else {
+        lua_pushnumber(L, number);
     }
 }
 

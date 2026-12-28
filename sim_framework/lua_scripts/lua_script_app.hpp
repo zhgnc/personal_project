@@ -2,19 +2,23 @@
 #define LUA_SCRIPT_APP_HPP
 
 // The app that runs a Lua script, which is how commands are sent. It is part of the framework,
-// so it is never in a project's AppClassList, and its `config_file` is the script. A sim can
-// have any number of them:
+// so it is never in a project's AppClassList. A sim can have any number of them, and each runs
+// the file in the manifest's folder that has its name, here pointing_script.lua:
 //
-//   - { name: pointing_script, class: LuaScriptApp, enabled: true, priority: 1, execution_rate_hz: 5.0, tlm_level: off, tlm_rate_hz: 1.0, config_file: pointing.lua }
+//   - { name: pointing_script, class: LuaScriptApp, enabled: true, priority: 1, execution_rate_hz: 5.0 }
 //
-// The script is plain Lua with three more functions:
+// The script is plain Lua with four more functions:
 //
 //   cmd("app.command", ...)                         send a command now
 //   cmd_sim_time(sim_time_sec, "app.command", ...)  send it at this sim time, or now if it has passed
+//   get_tlm("app.tlm_name")                         the value now of any tlm or tlm_debug, recorded or not
 //   wait(seconds)                                   pause the script, at least until its next step
 //
-// Both cmd functions return true (accepted) or false (rejected). An argument is a number, a
-// bool, a list { 1, 2, 3 } for a vector or a quat, or a list of rows for a matrix.
+// Both cmd functions return true (accepted) or false (rejected). A number or a bool is the same
+// in Lua, a vector, quat or rot_vec is a list { 1, 2, 3 }, and a matrix is a list of rows. Lists
+// count from 1, so an app's bias(0) is get_tlm("gyro.bias")[1].
+//
+// A script runs from top to bottom once:
 //
 //   cmd_sim_time(10.0, "gyro.set_bias", { 1e-5, 0, 0 })
 //   wait(5.0)
@@ -22,6 +26,19 @@
 //   if not cmd("gyro.reset") then
 //       error("the gyro did not reset")    -- fails the run with this message
 //   end
+//
+// A script that monitors telemetry does everything again on each of its steps:
+//
+//   while true do
+//       if get_tlm("star_tracker.error_deg") > 0.1 then
+//           cmd("star_tracker.reset")
+//       end
+//
+//       wait(0)                            -- until the next step
+//   end
+//
+// An app that runs before the script (a lower priority) has already stepped when its telemetry
+// is read, and one that runs after it has not, so its value is from the step before.
 //
 // Any Lua error ends the run with StopReason::LuaScriptFailure and the file and line.
 
@@ -36,13 +53,15 @@ class LuaScriptRun;
 
 class LuaScriptApp : public SimAppBase {
 public:
+    static constexpr const char* class_name = "LuaScriptApp"; // In the app manifest
+
     LuaScriptApp(const std::string& name, int priority, const std::string& path_to_script);
     LuaScriptApp(const LuaScriptApp& other); // Shares the script's text, but every run starts its own Lua
     ~LuaScriptApp() override;
 
     // Called by the framework, because apps cannot send commands
     void check_script(ErrorReport& report) const;
-    void start_run(CommandRegistry& registry, const double& sim_time_sec, uint64_t run_number);
+    void start_run(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number);
 
     void configure_model(ConfigDeclarations& config) override;
     void declare_io(IoDeclarations&) override {}

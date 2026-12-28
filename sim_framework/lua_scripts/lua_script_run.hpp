@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../commands/command_registry.hpp"
+#include "../messaging/io_registry.hpp"
 #include "lua_arguments.hpp"
 #include "lua_script.hpp"
 #include "lua_state.hpp"
@@ -21,7 +22,7 @@
 class LuaScriptRun {
 public:
     LuaScriptRun(const LuaScript& script_to_run, const std::string& script_app_name, CommandRegistry& command_registry,
-                 const double& current_sim_time_sec, uint64_t current_run_number, uint64_t random_seed);
+                 const IoRegistry& telemetry_registry, const double& current_sim_time_sec, uint64_t current_run_number, uint64_t random_seed);
     ~LuaScriptRun();
 
     std::string step(); // Empty, or the error that ended the script
@@ -33,6 +34,7 @@ private:
     // C++ objects, so they have none: text is kept in `message` and send_command() does the C++ work
     static int cmd(lua_State* L);
     static int cmd_sim_time(lua_State* L);
+    static int get_tlm(lua_State* L);
     static int wait(lua_State* L);
     static int print(lua_State* L);
 
@@ -45,12 +47,16 @@ private:
     static int send(lua_State* L);
     bool send_command(lua_State* L); // `message` says what went wrong, or is empty
     void read_arguments(lua_State* L, const std::string& command_name);
+    const PortRecord* find_tlm(const char* tlm_name); // nullptr when `message` says what went wrong
+    static void push_tlm(lua_State* L, const PortRecord& port);
+    static void push_number(lua_State* L, const PortRecord& port, std::size_t row, std::size_t column);
     int64_t now_usec() const;
 
     static constexpr int instructions_per_check = 10'000;
 
     std::string app_name;
-    CommandRegistry* registry;
+    CommandRegistry* registry; // nullptr once the run has ended
+    const IoRegistry* io_registry;
     const double* sim_time_sec;
     uint64_t run_number;
 
