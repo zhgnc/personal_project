@@ -7,7 +7,7 @@
 #include "../utilities/describe_exception.hpp"
 
 LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& script_app_name, CommandRegistry& command_registry,
-                           const IoRegistry& telemetry_registry, const double& current_sim_time_sec, uint64_t current_run_number, uint64_t random_seed)
+                           const IoRegistry& telemetry_registry, const double& current_sim_time_sec, uint64_t current_run_number)
 : arguments(command_registry) {
     app_name     = script_app_name;
     registry     = &command_registry;
@@ -22,7 +22,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     *static_cast<LuaScriptRun**>(lua_getextraspace(L)) = this;
     lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, instructions_per_check);
 
-    open_libraries(random_seed);
+    open_libraries();
     lua_register(L, "cmd",          cmd);
     lua_register(L, "cmd_sim_time", cmd_sim_time);
     lua_register(L, "get_tlm",      get_tlm);
@@ -42,7 +42,7 @@ LuaScriptRun::~LuaScriptRun() {
     main_state.reset();
 }
 
-void LuaScriptRun::open_libraries(uint64_t random_seed) {
+void LuaScriptRun::open_libraries() {
     lua_State* L = main_state.get();
 
     luaL_requiref(L, LUA_GNAME,       luaopen_base,      1);
@@ -53,9 +53,11 @@ void LuaScriptRun::open_libraries(uint64_t random_seed) {
     luaL_requiref(L, LUA_UTF8LIBNAME, luaopen_utf8,      1);
     luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math,      1);
 
-    lua_getfield(L, -1, "randomseed");
-    lua_pushinteger(L, static_cast<lua_Integer>(random_seed));
-    lua_call(L, 1, 0);
+    for (const char* name : {"random", "randomseed"}) {
+        lua_pushnil(L);
+        lua_setfield(L, -2, name);
+    }
+
     lua_settop(L, 0);
 
     for (const char* name : {"load", "loadfile", "dofile", "package"}) {

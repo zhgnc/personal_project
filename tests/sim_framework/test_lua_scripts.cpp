@@ -79,7 +79,7 @@ struct SimResult {
 
 // Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file, except in a subfolder or named '_helper'.
 // Scripts step before the sensors unless their name starts with 'late'. The sim runs from 0 to 2 seconds at 5 Hz
-static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1, int seed = 0) {
+static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1) {
     SimResult result;
     result.folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/" + name;
     std::filesystem::remove_all(result.folder);
@@ -112,7 +112,7 @@ static SimResult run_sim(const std::string& name, const std::map<std::string, st
     std::ofstream(result.folder + "/manifest.yaml") << manifest;
     std::ofstream(result.folder + "/sim.yaml") <<
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\nsimulation_rate_hz: 5.0\n"
-        "number_of_monte_carlo_runs: " << runs << "\nnumber_of_threads: 3\ninitial_random_seed: " << seed << "\n"
+        "number_of_monte_carlo_runs: " << runs << "\nnumber_of_threads: 3\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
         "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"lua\"\nlogging_file_save_directory: \"" << result.folder << "/out\"\n"
@@ -316,21 +316,11 @@ TEST(LuaScripts, ScriptsShareFilesWithRequire) {
     }
 }
 
-TEST(LuaScripts, RandomNumbersDependOnlyOnTheSeedAndRun) {
-    std::string script = "for i = 1, 5 do cmd('gyro.set_drawn', math.random()) wait(0.2) end\n";
-
-    SimResult first  = run_sim("random_first",  {{"script.lua", script}}, 2, 7);
-    SimResult second = run_sim("random_second", {{"script.lua", script}}, 2, 7);
-    SimResult other  = run_sim("random_other",  {{"script.lua", script}}, 2, 8);
-
-    std::vector<double> numbers = read_hdf5_dataset<double>(first.file(1), "/gyro/drawn");
-    EXPECT_NE(numbers[0], numbers[1]);
-    EXPECT_EQ(numbers, read_hdf5_dataset<double>(second.file(1), "/gyro/drawn"));
-    EXPECT_NE(numbers, read_hdf5_dataset<double>(first.file(2),  "/gyro/drawn"));
-    EXPECT_NE(numbers, read_hdf5_dataset<double>(other.file(1),  "/gyro/drawn"));
-}
-
 // ---- Problems before the sim ----
+
+TEST(LuaScripts, OtherAppsNeedAConfigFile) {
+    EXPECT_THROW(ConnectionYamlParser("gyro", "").parse_input_mapping(), std::exception);
+}
 
 TEST(LuaScripts, ManifestEntryIsOnlyFiveKeys) {
     std::string folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/manifest";
@@ -464,6 +454,7 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"cmd('gyro.set_noise', x / 0)",          "script.lua:3: [COMMANDS] gyro.set_noise(double): Argument 1 must be double, got inf"},
         {"cmd('gyro.set_noise', nothing)",        "script.lua:3: Argument 1 of 'gyro.set_noise' is a nil, not a number"},
         {"cmd('gyro.set_noise', (print))",        "script.lua:3: Argument 1 of 'gyro.set_noise' is a function, not a number"},
+        {"math.random()",                         "script.lua:3: attempt to call a nil value (field 'random')"},
         {"cmd('gyro.reset', math.abs(1))",        "script.lua:3: gyro.reset() takes 0 argument(s), got 1"},
         {"cmd('gyro.fail')",                      "script.lua:3: [COMMANDS] Command 'gyro.fail' failed: sensor is off"},
         {"cmd_sim_time(0.6, 'gyro.fail')",        "script.lua:3: [COMMANDS] Command 'gyro.fail' failed: sensor is off"},
@@ -496,7 +487,7 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
 
 TEST(LuaScripts, FailedScriptEndsOnlyItsOwnRun) {
     SimResult result = run_sim("one_bad_run", {{"script.lua",
-        "cmd_sim_time(0.4, 'gyro.set_drawn', math.random())\nwait(0.4)\n"
+        "cmd_sim_time(0.4, 'gyro.set_drawn', 0.5)\nwait(0.4)\n"
         "RUNS = (RUNS or 0) + 1\nassert(RUNS == 1, 'runs share Lua globals')\nerror('stop here')\n"}}, 3);
 
     EXPECT_TRUE(contains(result.error, "3 of 3 run(s) failed")) << result.error;
