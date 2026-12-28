@@ -5,8 +5,10 @@
 // with, and describes that type so a value can be checked before it is converted.
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <limits>
+#include <span>
 #include <type_traits>
 
 #include "command_data.hpp"
@@ -76,9 +78,6 @@ template<typename T>
 CommandArgumentType describe_command_argument() {
     using Element = typename CommandArgument<T>::Element;
 
-    static_assert(CommandArgument<T>::rows * CommandArgument<T>::columns <= SimConfig::max_command_argument_elements,
-                  "Increase SimConfig::max_command_argument_elements");
-
     CommandArgumentType type;
 
     type.type_name     = PortTypeName<T>::get();
@@ -95,6 +94,14 @@ CommandArgumentType describe_command_argument() {
     }
 
     return type;
+}
+
+// Made once for each list of argument types, then only read, so every run can share it
+template<typename... Arguments>
+std::span<const CommandArgumentType> describe_command_arguments() {
+    static const std::array<CommandArgumentType, sizeof...(Arguments)> types = {describe_command_argument<Arguments>()...};
+
+    return types;
 }
 
 #endif

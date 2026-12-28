@@ -4,25 +4,22 @@
 // The data structures of the sim framework's commands. Nothing here depends on
 // the language a command is sent from: every sender fills in CommandArguments.
 
-#include <array>
 #include <cstddef>
 #include <functional>
+#include <span>
 #include <string>
-
-#include "../sim_config.hpp"
 
 // One argument as it was sent, before it is converted to the command's own type
 struct CommandValue {
     bool is_bool        = false;
     std::size_t rows    = 1;
     std::size_t columns = 1;
-    std::array<double, SimConfig::max_command_argument_elements> numbers{}; // Row by row. A bool is 0 or 1
+    std::span<const double> numbers; // rows * columns of them, row by row. A bool is 0 or 1
 };
 
-struct CommandArguments {
-    std::array<CommandValue, SimConfig::max_command_argument_number> values;
-    std::size_t count = 0;
-};
+// These only point at the sender's values and numbers, so a command can have any number of
+// arguments of any size without allocating. Both must exist until send_command() returns
+using CommandArguments = std::span<const CommandValue>;
 
 // What one argument of a command accepts
 struct CommandArgumentType {
@@ -39,8 +36,7 @@ struct CommandRecord {
     std::string owner_app;
     std::string command_name;
     std::string full_name; // 'app_name.command_name'
-    std::array<CommandArgumentType, SimConfig::max_command_argument_number> argument_types;
-    std::size_t argument_count = 0;
+    std::span<const CommandArgumentType> argument_types; // Points at describe_command_arguments()
     std::function<bool(const CommandArguments&)> command_code; // Converts the arguments, then runs the app's code
 };
 

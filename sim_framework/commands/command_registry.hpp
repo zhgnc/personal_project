@@ -21,6 +21,7 @@
 #include "command_argument.hpp"
 #include "command_data.hpp"
 #include "../messaging/error_report.hpp"
+#include "../sim_config.hpp"
 #include "../telemetry/command_log.hpp"
 #include "../utilities/name_rules.hpp"
 
@@ -65,7 +66,7 @@ private:
     static std::string describe_value(const CommandValue& value);
     static std::string number_text(const CommandValue& value, std::size_t index);
 
-    std::array<CommandRecord, SimConfig::max_command_number> command_records;
+    std::array<CommandRecord, SimConfig::max_cmds_for_all_apps> command_records;
     std::size_t command_record_count = 0;
 
     std::array<std::string, SimConfig::max_app_number> declared_app_names;

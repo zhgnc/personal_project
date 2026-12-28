@@ -52,13 +52,13 @@ std::string CommandRegistry::check_command(const std::string& full_name, const C
 
     const CommandRecord& record = command_records[command_index];
 
-    if (arguments.count != record.argument_count) {
-        return signature_of(record) + " takes " + std::to_string(record.argument_count) + " argument(s), got " +
-               std::to_string(arguments.count);
+    if (arguments.size() != record.argument_types.size()) {
+        return signature_of(record) + " takes " + std::to_string(record.argument_types.size()) + " argument(s), got " +
+               std::to_string(arguments.size());
     }
 
-    for (std::size_t i = 0; i < record.argument_count; i++) {
-        std::string argument_error = check_argument(record.argument_types[i], arguments.values[i]);
+    for (std::size_t i = 0; i < record.argument_types.size(); i++) {
+        std::string argument_error = check_argument(record.argument_types[i], arguments[i]);
 
         if (argument_error.empty() == false) {
             return signature_of(record) + ": Argument " + std::to_string(i + 1) + " must be " + argument_error;
@@ -74,6 +74,13 @@ std::string CommandRegistry::check_argument(const CommandArgumentType& type, con
 
     if (kind_matches == false || shape_matches == false) {
         return type.type_name + ", got a " + describe_value(value);
+    }
+
+    bool number_count_matches = value.numbers.size() == value.rows * value.columns; // Otherwise build() would read past the end
+
+    if (number_count_matches == false) {
+        return type.type_name + ", got " + std::to_string(value.numbers.size()) + " number(s) for a " +
+               std::to_string(value.rows) + "x" + std::to_string(value.columns) + " value";
     }
 
     if (type.whole_numbers == false || type.is_bool == true) {
@@ -98,12 +105,12 @@ std::string CommandRegistry::check_argument(const CommandArgumentType& type, con
 }
 
 void CommandRegistry::throw_if_command_storage_full(const std::string& command_name) const {
-    bool command_storage_is_full = command_record_count >= SimConfig::max_command_number;
+    bool command_storage_is_full = command_record_count >= SimConfig::max_cmds_for_all_apps;
 
     if (command_storage_is_full == true) {
         throw std::logic_error(SimConfig::capacity_message(
             "CommandRegistry: Defining command '" + declared_app_names[declared_app_count - 1] + "." + command_name + "'",
-            "max_command_number", SimConfig::max_command_number));
+            "max_cmds_for_all_apps", SimConfig::max_cmds_for_all_apps));
     }
 }
 
@@ -134,11 +141,11 @@ bool CommandRegistry::check_command_name_is_unique(const std::string& command_na
 // The command log stores full names in a fixed number of characters
 bool CommandRegistry::check_command_name_fits(const std::string& command_name) {
     std::string full_name = declared_app_names[declared_app_count - 1] + "." + command_name;
-    bool name_is_too_long = full_name.size() > SimConfig::max_command_name_length;
+    bool name_is_too_long = full_name.size() > SimConfig::max_cmd_name_length;
 
     if (name_is_too_long == true) {
-        definition_report.record_error(SimConfig::capacity_message("Command name '" + full_name + "'", "max_command_name_length",
-                                                                   SimConfig::max_command_name_length));
+        definition_report.record_error(SimConfig::capacity_message("Command name '" + full_name + "'", "max_cmd_name_length",
+                                                                   SimConfig::max_cmd_name_length));
         return false;
     }
 
@@ -207,7 +214,7 @@ std::string CommandRegistry::command_report() const {
 std::string CommandRegistry::signature_of(const CommandRecord& record) {
     std::string signature = record.full_name + "(";
 
-    for (std::size_t i = 0; i < record.argument_count; i++) {
+    for (std::size_t i = 0; i < record.argument_types.size(); i++) {
         if (i > 0) {
             signature += ", ";
         }

@@ -17,7 +17,6 @@ void CommandRegistry::def(const std::string& command_name, const Function& comma
 template<typename Return, typename... Arguments>
 void CommandRegistry::add_command(const std::string& command_name, const std::function<Return(Arguments...)>& command_code) {
     static_assert(std::is_same_v<Return, bool> == true, "Commands must return true (accepted) or false (rejected)");
-    static_assert(sizeof...(Arguments) <= SimConfig::max_command_argument_number, "Increase SimConfig::max_command_argument_number");
 
     throw_if_command_storage_full(command_name);
 
@@ -38,8 +37,7 @@ void CommandRegistry::add_command(const std::string& command_name, const std::fu
     record.owner_app      = declared_app_names[declared_app_count - 1];
     record.command_name   = command_name;
     record.full_name      = record.owner_app + "." + command_name;
-    record.argument_types = {describe_command_argument<std::decay_t<Arguments>>()...};
-    record.argument_count = sizeof...(Arguments);
+    record.argument_types = describe_command_arguments<std::decay_t<Arguments>...>();
 
     record.command_code = [command_code](const CommandArguments& arguments) -> bool {
         return run_command_code(command_code, arguments, std::index_sequence_for<Arguments...>{});
@@ -51,7 +49,7 @@ void CommandRegistry::add_command(const std::string& command_name, const std::fu
 template<typename Return, typename... Arguments, std::size_t... indices>
 Return CommandRegistry::run_command_code(const std::function<Return(Arguments...)>& command_code,
                                          [[maybe_unused]] const CommandArguments& arguments, std::index_sequence<indices...>) {
-    return command_code(CommandArgument<std::decay_t<Arguments>>::build(arguments.values[indices])...);
+    return command_code(CommandArgument<std::decay_t<Arguments>>::build(arguments[indices])...);
 }
 
 #endif

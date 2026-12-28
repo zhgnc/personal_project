@@ -6,19 +6,19 @@ CommandLog::CommandLog(Logger& shared_sim_logger, const double& current_sim_time
     group_path = "/" + std::string(group_name);
 
     logger.add_group(group_path);
-    logger.add_event_dataset("sim_time_sec", group_path, current_sim_time_sec);
-    logger.add_event_dataset("command",      group_path, command);
-    logger.add_event_dataset("accept_count", group_path, accept_count);
-    logger.add_event_dataset("reject_count", group_path, reject_count);
+    logger.add_event_dataset("sim_time_sec",     group_path, current_sim_time_sec);
+    logger.add_event_dataset("cmd_name",         group_path, cmd_name);
+    logger.add_event_dataset("cmd_accept_count", group_path, cmd_accept_count);
+    logger.add_event_dataset("cmd_reject_count", group_path, cmd_reject_count);
 }
 
 void CommandLog::record(const std::string& full_name, bool was_accepted) {
-    command.set(full_name);
+    cmd_name.set(full_name);
 
     if (was_accepted == true) {
-        accept_count++;
+        cmd_accept_count++;
     } else {
-        reject_count++;
+        cmd_reject_count++;
     }
 
     logger.log_event(group_path);

@@ -25,10 +25,8 @@ struct SimConfig {
     static constexpr std::size_t max_config_value_elements = 64;  // Elements in one app_config value (e.g. an 8x8 matrix)
     static constexpr std::size_t max_wiring_report_number  = 64;  // Stored errors per report
 
-    static constexpr std::size_t max_command_number            = 128; // Defined commands per run, all apps
-    static constexpr std::size_t max_command_name_length       = 128; // Characters in 'app_name.command_name'
-    static constexpr std::size_t max_command_argument_number   = 8;   // Arguments of one command
-    static constexpr std::size_t max_command_argument_elements = 64;  // Elements in one argument (e.g. an 8x8 matrix)
+    static constexpr std::size_t max_cmds_for_all_apps = 128; // Defined commands per run, all apps
+    static constexpr std::size_t max_cmd_name_length   = 128; // Characters in 'app_name.command_name'
 
     static std::string capacity_message(const std::string& what_exceeded_limit, const char* limit_name, std::size_t limit_value) {
         return what_exceeded_limit + " exceeds SimConfig::" + limit_name + " (" + std::to_string(limit_value) +

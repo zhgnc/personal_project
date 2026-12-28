@@ -28,7 +28,7 @@ static std::string test_folder(const std::string& name) {
 
 static std::vector<std::string> read_command_names(const std::string& file_path, const std::string& dataset_path) {
     std::vector<std::string> names;
-    for (const FixedText<SimConfig::max_command_name_length>& name : read_hdf5_dataset<FixedText<SimConfig::max_command_name_length>>(file_path, dataset_path)) {
+    for (const FixedText<SimConfig::max_cmd_name_length>& name : read_hdf5_dataset<FixedText<SimConfig::max_cmd_name_length>>(file_path, dataset_path)) {
         names.push_back(name.str());
     }
     return names;
@@ -36,38 +36,32 @@ static std::vector<std::string> read_command_names(const std::string& file_path,
 
 // ---- What a script would send ----
 
-static CommandValue number(double value) {
-    CommandValue sent;
-    sent.numbers[0] = value;
-    return sent;
-}
+struct SentValue {
+    std::vector<double> numbers;
+    std::size_t rows    = 1;
+    std::size_t columns = 1;
+    bool is_bool        = false;
+};
 
-static CommandValue boolean(bool value) {
-    CommandValue sent = number(value ? 1.0 : 0.0);
-    sent.is_bool = true;
-    return sent;
-}
+// CommandArguments only points at its values and numbers, so the sender has to own them
+struct SentArguments {
+    std::vector<SentValue> values;
+    mutable std::vector<CommandValue> command_values; // Built on every send, so a copy never points at the original
 
-static CommandValue grid(std::size_t rows, std::size_t columns, const std::vector<double>& numbers) {
-    CommandValue sent;
-    sent.rows    = rows;
-    sent.columns = columns;
-    for (std::size_t i = 0; i < numbers.size(); i++) { sent.numbers[i] = numbers[i]; }
-    return sent;
-}
-
-static CommandValue list(const std::vector<double>& numbers) {
-    return grid(numbers.size(), 1, numbers);
-}
-
-static CommandArguments args(const std::vector<CommandValue>& values = {}) {
-    CommandArguments arguments;
-    for (const CommandValue& value : values) {
-        arguments.values[arguments.count] = value;
-        arguments.count++;
+    operator CommandArguments() const {
+        command_values.clear();
+        for (const SentValue& value : values) {
+            command_values.push_back({value.is_bool, value.rows, value.columns, value.numbers});
+        }
+        return command_values;
     }
-    return arguments;
-}
+};
+
+static SentValue number(double value) { return {{value}, 1, 1, false}; }
+static SentValue boolean(bool value) { return {{value ? 1.0 : 0.0}, 1, 1, true}; }
+static SentValue grid(std::size_t rows, std::size_t columns, const std::vector<double>& numbers) { return {numbers, rows, columns, false}; }
+static SentValue list(const std::vector<double>& numbers) { return grid(numbers.size(), 1, numbers); }
+static SentArguments args(const std::vector<SentValue>& values = {}) { return {values, {}}; }
 
 // ---- Apps ----
 
@@ -120,7 +114,7 @@ public:
     matrix<double, 2, 3> a_matrix;
     quat<double> a_quat;
     rot_vec<double> a_rot_vec;
-    std::vector<double> eight;
+    std::vector<double> ten;
     void declare_commands(CommandDeclarations& cmd) override {
         cmd.def("set_double",     [this](double value)  { a_double = value; calls++; return true; });
         cmd.def("set_float",      [this](float value)   { a_float  = value; calls++; return true; });
@@ -140,8 +134,8 @@ public:
             calls++;
             return true;
         });
-        cmd.def("set_eight", [this](double a, double b, double c, double d, double e, double f, double g, double h) {
-            eight = {a, b, c, d, e, f, g, h};
+        cmd.def("set_ten", [this](double a, double b, double c, double d, double e, double f, double g, double h, double i, double j) {
+            ten = {a, b, c, d, e, f, g, h, i, j};
             calls++;
             return true;
         });
@@ -169,7 +163,7 @@ class TooManyCommandsApp : public CommandOnlyApp {
 public:
     using CommandOnlyApp::CommandOnlyApp;
     void declare_commands(CommandDeclarations& cmd) override {
-        for (std::size_t i = 0; i <= SimConfig::max_command_number; i++) {
+        for (std::size_t i = 0; i <= SimConfig::max_cmds_for_all_apps; i++) {
             cmd.def("command_" + std::to_string(i), [] { return true; });
         }
     }
@@ -286,10 +280,9 @@ TEST(Commands, SeveralArgumentsKeepTheirOrder) {
     EXPECT_TRUE(app.a_bool);
     EXPECT_EQ(app.a_vector(2), 9.0);
 
-    static_assert(SimConfig::max_command_argument_number == 8, "set_eight is meant to use every argument");
-    EXPECT_TRUE(registry->send_command("app.set_eight", args({number(1), number(2), number(3), number(4),
-                                                              number(5), number(6), number(7), number(8)})));
-    EXPECT_EQ(app.eight, std::vector<double>({1, 2, 3, 4, 5, 6, 7, 8}));
+    EXPECT_TRUE(registry->send_command("app.set_ten", args({number(1), number(2), number(3), number(4), number(5),
+                                                            number(6), number(7), number(8), number(9), number(10)})));
+    EXPECT_EQ(app.ten, std::vector<double>({1, 2, 3, 4, 5, 6, 7, 8, 9, 10}));
 }
 
 // ---- Mistakes in the sender ----
@@ -317,7 +310,7 @@ TEST(Commands, WrongArguments) {
 
     struct Mistake {
         const char* command;
-        CommandArguments arguments;
+        SentArguments arguments;
         const char* message;
     };
 
@@ -334,6 +327,9 @@ TEST(Commands, WrongArguments) {
         {"app.set_double", args({list({1.0, 2.0})}),           "app.set_double(double): Argument 1 must be double, got a list of 2 numbers"},
         {"app.set_quat",   args({list({1.0, 2.0, 3.0})}),      "app.set_quat(quat<double>): Argument 1 must be quat<double>, got a list of 3 numbers"},
         {"app.set_matrix", args({grid(3, 2, {1, 2, 3, 4, 5, 6})}), "Argument 1 must be matrix<double, 2, 3>, got a 3x2 matrix of numbers"},
+        // A value without all of its numbers
+        {"app.set_vector", args({grid(3, 1, {1.0, 2.0})}),      "Argument 1 must be vector<double, 3>, got 2 number(s) for a 3x1 value"},
+        {"app.set_double", args({SentValue()}),                "Argument 1 must be double, got 0 number(s) for a 1x1 value"},
         // Whole numbers and their range
         {"app.set_int",    args({number(2.5)}),                "app.set_int(int32_t): Argument 1 must be int32_t, got 2.5, which is not a whole number"},
         {"app.set_int",    args({number(std::nan(""))}),       "which is not a whole number"},
@@ -384,6 +380,29 @@ TEST(Commands, BadDefinitionsAreAllReported) {
     EXPECT_EQ(registry->command_count(), 1u);
 }
 
+class LargeMatrixApp : public CommandOnlyApp {
+public:
+    using CommandOnlyApp::CommandOnlyApp;
+    matrix<double, 10, 10> large;
+    void declare_commands(CommandDeclarations& cmd) override {
+        cmd.def("set_large", [this](const matrix<double, 10, 10>& value) { large = value; return true; });
+    }
+};
+
+TEST(Commands, ArgumentsCanBeAnySize) {
+    std::vector<double> numbers;
+    for (std::size_t i = 0; i < 100; i++) { numbers.push_back(static_cast<double>(i)); }
+
+    LargeMatrixApp app("app", 1, "");
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    add_app(*registry, app);
+
+    EXPECT_TRUE(registry->send_command("app.set_large", args({grid(10, 10, numbers)})));
+    EXPECT_EQ(app.large(0, 9), 9.0);
+    EXPECT_EQ(app.large(9, 0), 90.0);
+    EXPECT_EQ(app.large(9, 9), 99.0);
+}
+
 class LongNameApp : public CommandOnlyApp {
 public:
     using CommandOnlyApp::CommandOnlyApp;
@@ -395,7 +414,7 @@ public:
 TEST(Commands, FullNamesMustFitInTheLog) {
     std::string file_path          = test_folder("long_names") + "/log.hdf5";
     double sim_time_sec            = 0.0;
-    std::size_t longest_name       = SimConfig::max_command_name_length - std::string("app.").size();
+    std::size_t longest_name       = SimConfig::max_cmd_name_length - std::string("app.").size();
     std::string longest_full_name  = "app." + std::string(longest_name, 'a');
 
     LongNameApp fits("app", 1, "");
@@ -410,7 +429,7 @@ TEST(Commands, FullNamesMustFitInTheLog) {
         registry->attach_log(command_log);
         EXPECT_TRUE(registry->send_command(longest_full_name, args()));
     }
-    EXPECT_EQ(read_command_names(file_path, "/cmds/command"), std::vector<std::string>({longest_full_name}));
+    EXPECT_EQ(read_command_names(file_path, "/cmds/cmd_name"), std::vector<std::string>({longest_full_name}));
 
     LongNameApp too_long("app", 1, "");
     too_long.name_length = longest_name + 1;
@@ -419,7 +438,7 @@ TEST(Commands, FullNamesMustFitInTheLog) {
 
     std::string message;
     try { long_registry->throw_if_errors(); } catch (const IoWiringError& error) { message = error.what(); }
-    EXPECT_TRUE(contains(message, "SimConfig::max_command_name_length (128)")) << message;
+    EXPECT_TRUE(contains(message, "SimConfig::max_cmd_name_length (128)")) << message;
 }
 
 TEST(Commands, TooManyCommandsNamesTheLimit) {
@@ -429,7 +448,7 @@ TEST(Commands, TooManyCommandsNamesTheLimit) {
     std::string message;
     try { add_app(*registry, app); } catch (const std::logic_error& error) { message = error.what(); }
 
-    EXPECT_TRUE(contains(message, "SimConfig::max_command_number")) << message;
+    EXPECT_TRUE(contains(message, "SimConfig::max_cmds_for_all_apps")) << message;
 }
 
 TEST(Commands, ReportListsEverySignature) {
@@ -477,10 +496,10 @@ TEST(Commands, LogsEveryCommandInOrder) {
     }
 
     EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec"), std::vector<double>({0.2, 0.2, 0.2, 10.0, 10.0}));
-    EXPECT_EQ(read_command_names(file_path, "/cmds/command"),
+    EXPECT_EQ(read_command_names(file_path, "/cmds/cmd_name"),
               std::vector<std::string>({"gyro.set_noise", "gyro.set_noise", "gyro.set_noise", "gyro.reset", "app.set_mixed"}));
-    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/accept_count"), std::vector<uint64_t>({1, 1, 1, 2, 3}));
-    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/reject_count"), std::vector<uint64_t>({0, 1, 2, 2, 2}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_accept_count"), std::vector<uint64_t>({1, 1, 1, 2, 3}));
+    EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_reject_count"), std::vector<uint64_t>({0, 1, 2, 2, 2}));
 }
 
 // The datasets write in blocks of dataset_buffer_length rows
@@ -500,9 +519,9 @@ TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
     }
 
     std::vector<double> times         = read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec");
-    std::vector<std::string> commands = read_command_names(file_path, "/cmds/command");
-    std::vector<uint64_t> accepts     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/accept_count");
-    std::vector<uint64_t> rejects     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/reject_count");
+    std::vector<std::string> commands = read_command_names(file_path, "/cmds/cmd_name");
+    std::vector<uint64_t> accepts     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_accept_count");
+    std::vector<uint64_t> rejects     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/cmd_reject_count");
 
     ASSERT_EQ(times.size(), sent);
     ASSERT_EQ(commands.size(), sent);
@@ -601,8 +620,8 @@ TEST(Commands, SimWithCommandsHasALogInEveryRun) {
     EXPECT_FALSE(contains(result.console, "[IO REGISTRY]")) << result.console;
 
     for (const char* file_name : {"/commands_RUN_00001.hdf5", "/commands_RUN_00002.hdf5"}) {
-        EXPECT_EQ(read_command_names(result.output_dir + file_name, "/cmds/command").size(), 0u);
-        EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.output_dir + file_name, "/cmds/accept_count").size(), 0u);
+        EXPECT_EQ(read_command_names(result.output_dir + file_name, "/cmds/cmd_name").size(), 0u);
+        EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.output_dir + file_name, "/cmds/cmd_accept_count").size(), 0u);
     }
 }
 
