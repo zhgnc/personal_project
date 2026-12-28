@@ -5,7 +5,7 @@
 #include "../lua_scripts/lua_script_app.hpp"
 
 AppClassList::AppClassList(std::initializer_list<AppClassFactory> listed_classes) {
-    bool too_many_classes = listed_classes.size() >= SimConfig::max_app_number; // One is LuaScriptApp
+    bool too_many_classes = listed_classes.size() >= SimConfig::max_app_number;
 
     if (too_many_classes == true) {
         throw std::logic_error(SimConfig::capacity_message("[AppClassList] Number of app classes",
