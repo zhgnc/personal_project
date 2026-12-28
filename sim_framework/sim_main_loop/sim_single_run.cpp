@@ -97,6 +97,7 @@ void SimSingleRun::setup() {
 
     setup_io();
     setup_commands();
+    setup_lua_scripts();
 
     Recorder::configure(*logger, *io_registry, tlm_settings);
 
@@ -151,16 +152,21 @@ void SimSingleRun::setup_commands() {
 
     command_registry->throw_if_errors();
 
-    for (std::size_t i = 0; i < app_count; i++) {
-        apps[i]->start_script(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
-    }
-
     if (command_registry->command_count() == 0) {
         return;
     }
 
     command_log = std::make_unique<CommandLog>(*logger, sim_port.sim_time_sec);
     command_registry->attach_log(*command_log);
+}
+
+
+
+// Scripts can use every app's commands and telemetry, so they are set up last
+void SimSingleRun::setup_lua_scripts() {
+    for (std::size_t i = 0; i < app_count; i++) {
+        apps[i]->start_script(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
+    }
 }
 
 

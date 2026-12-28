@@ -34,6 +34,7 @@ private:
     void setup();
     void setup_io();
     void setup_commands();
+    void setup_lua_scripts();
     void step();
     void teardown();
     SimRunStats create_run_stats();
