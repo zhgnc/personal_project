@@ -10,7 +10,12 @@ Logger::Logger(const std::string& path_to_file) {
 Logger::~Logger() {
     std::lock_guard<std::recursive_mutex> lock(hdf5_mutex);
 
-    close_file();
+    // An exception that leaves a destructor ends the whole program
+    try {
+        close_file();
+    } catch (...) {
+        std::cerr << "[Logger] Could not write the last of the data to '" << file_path << "'\n";
+    }
 
     // In C++ a class' data members are only destroyed after the destructor 
     // finishes executing. When running in parallel `datasets` and `hdf5_file_ptr`
@@ -68,6 +73,7 @@ void Logger::close_file() {
 
     verify_file_exists();
 
+    hdf5_file_ptr->flush(H5F_SCOPE_GLOBAL); // close() hides failed writes while datasets are open, e.g. a full disk
     hdf5_file_ptr->close();
     file_is_open = false;
 }

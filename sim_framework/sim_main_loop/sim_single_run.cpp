@@ -199,6 +199,7 @@ void SimSingleRun::teardown() {
     }
 
     command_registry->end_run();
+    logger->close_file(); // Here rather than in ~Logger() so that a failed write fails the run
     logger.reset();
     sim_data_logger.reset();
 }
