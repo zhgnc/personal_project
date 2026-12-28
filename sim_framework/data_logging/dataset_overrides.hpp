@@ -59,6 +59,7 @@ public:
 
     void create_dataset();
     void log_if_needed(const uint64_t& current_sim_time_use) override;
+    void log_value() override;
     void flush_buffer() override;
 
 private:

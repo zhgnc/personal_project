@@ -31,7 +31,7 @@ std::string hdf5_to_cpp_type_mapping(const H5::DataType& hdf5_type) {
                 if (string_type->isVariableStr()) {
                     return "std::string";
                 } else {
-                    return "char[256]";
+                    return "char[" + std::to_string(string_type->getSize()) + "]";
                 }
             }
 

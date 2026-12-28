@@ -42,6 +42,8 @@ public:
         io.tlm_debug("seed",                  star_tracker.outputs.seed);
     }
 
+    void declare_commands(CommandDeclarations&) override {}
+
     void initialize(SimControl&) override {}
 
     void step(SimControl&) override {

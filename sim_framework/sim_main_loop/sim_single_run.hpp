@@ -16,6 +16,8 @@
 #include "../sim_config.hpp"
 #include "../telemetry/sim_data_logger.hpp"
 #include "../telemetry/recorder.hpp"
+#include "../telemetry/command_log.hpp"
+#include "../commands/command_registry.hpp"
 #include "../data_logging/logger.hpp"
 #include "../utilities/console_mutex.hpp"
 
@@ -31,6 +33,7 @@ public:
 private:
     void setup();
     void setup_io();
+    void setup_commands();
     void step();
     void teardown();
     SimRunStats create_run_stats();
@@ -48,6 +51,9 @@ private:
     std::unique_ptr<IoRegistry> io_registry;
     std::array<IoConfigSpec, SimConfig::max_connection_number> io_connections;
     std::size_t io_connection_count;
+
+    std::unique_ptr<CommandRegistry> command_registry;
+    std::unique_ptr<CommandLog> command_log;
 
     std::array<AppTlmSettings, SimConfig::max_app_number> tlm_settings;
 

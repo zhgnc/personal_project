@@ -46,6 +46,7 @@ public:
         io.tlm("value", value);
         io.tlm_debug("debug_value", debug_value);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override { steps++; value = steps; debug_value = -steps; }
     void teardown(SimControl&) override {}
 };
@@ -63,6 +64,7 @@ public:
         io.tlm_debug("seen", seen);
         io.tlm("flag", flag);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override { seen = value; flag = true; }
     void teardown(SimControl&) override {}
 };
@@ -74,6 +76,7 @@ public:
     void configure_model(ConfigDeclarations&) override {}
     void initialize(SimControl&) override {}
     void declare_io(IoDeclarations& io) override { io.tlm("value", value); }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
 };
@@ -90,6 +93,7 @@ public:
         io.tlm("six", six);
         io.tlm("attitude", attitude);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
 };
@@ -100,7 +104,7 @@ static std::string sim_config(const std::string& name, const std::string& manife
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\nsimulation_rate_hz: 5.0\n"
         "number_of_monte_carlo_runs: 1\nnumber_of_threads: 1\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
-        "print_io_report: false\nsim_stats_report_level: 1\n"
+        "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"" + name + "\"\nlogging_file_save_directory: \"" + dir + "/" + name + "_out\"\n"
         "app_manifest: \"" + manifest_path + "\"\n");
 }

@@ -3,6 +3,7 @@
 
 #include <H5Cpp.h>
 #include "../../math//math.hpp"
+#include "fixed_text.hpp"
 
 #include <cstdint>
 
@@ -65,6 +66,13 @@ struct HDF5Type {
         // This will fail and force the compiler to display the type T
         static_assert(sizeof(T) == 0, "HDF5Type not defined for this C++ type");
         return H5::DataType{};
+    }
+};
+
+template<size_t length>
+struct HDF5Type<FixedText<length>> {
+    static H5::DataType get() {
+        return H5::StrType(H5::PredType::C_S1, length + 1);
     }
 };
 

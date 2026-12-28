@@ -45,6 +45,8 @@ public:
         io.tlm_debug("rot_vec_attitude", rot_vec_attitude);
     }
 
+    void declare_commands(CommandDeclarations&) override {}
+
     void initialize(SimControl&) override {}
 
     void step(SimControl&) override {

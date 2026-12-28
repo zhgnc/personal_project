@@ -104,21 +104,25 @@ void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& current_s
     if (current_sim_time_usec % logging_dt_usec != 0) {
         return;
     }
-        
-    data_buffer[buffer_index] = *data_ptr;
-    buffer_index += 1;
-    
-    if (buffer_index < buffer_length) {
-        return;
+
+    log_value();
+}
+
+template<typename T, std::size_t buffer_length>
+void DatasetOverrides<T, buffer_length>::log_value() {
+    // Checked before writing, so if a flush fails the next row cannot go past the end
+    if (buffer_index == buffer_length) {
+        flush_buffer();
     }
 
-    flush_buffer();
+    data_buffer[buffer_index] = *data_ptr;
+    buffer_index += 1;
 }
 
 template<typename T, std::size_t buffer_length>
 void DatasetOverrides<T, buffer_length>::flush_buffer() {
     // Locked because this is the one dataset function that calls into the non-thread-safe
-    // HDF5 API from the (unlocked) step loop, via log_if_needed() when the buffer fills.
+    // HDF5 API from the (unlocked) step loop, via log_value() when the buffer fills.
     // The constructor and create_dataset() also touch HDF5 but rely on their only caller,
     // Logger::add_dataset(), already holding this lock
     std::lock_guard<std::recursive_mutex> lock(hdf5_mutex);

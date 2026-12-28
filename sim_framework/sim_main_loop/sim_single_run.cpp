@@ -92,6 +92,7 @@ void SimSingleRun::setup() {
     }
 
     setup_io();
+    setup_commands();
 
     Recorder::configure(*logger, *io_registry, tlm_settings);
 
@@ -130,6 +131,28 @@ void SimSingleRun::setup_io() {
     for (std::size_t i = 0; i < app_count; i++) {
         app_runners[i].attach_io(*io_registry, io_registry->plan_for(apps[i]->name()), sim_port);
     }
+}
+
+
+
+void SimSingleRun::setup_commands() {
+    command_registry = std::make_unique<CommandRegistry>();
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        command_registry->add_app(apps[i]->name());
+
+        CommandDeclarations cmd(*command_registry);
+        apps[i]->declare_commands(cmd); // User defined code
+    }
+
+    command_registry->throw_if_errors();
+
+    if (command_registry->command_count() == 0) {
+        return;
+    }
+
+    command_log = std::make_unique<CommandLog>(*logger, sim_port.sim_time_sec);
+    command_registry->attach_log(*command_log);
 }
 
 
@@ -175,6 +198,7 @@ void SimSingleRun::teardown() {
         sim_teardown(); // TODO: Move this to manager incase the last run does not finish last
     }
 
+    command_registry->end_run();
     logger.reset();
     sim_data_logger.reset();
 }

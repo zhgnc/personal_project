@@ -9,14 +9,40 @@ void Logger::add_dataset(const std::string& dataset_name,
 {
     std::lock_guard<std::recursive_mutex> lock(hdf5_mutex);
 
-    verify_group_exists(full_group_path);
-
     if (dataset_count >= LoggerConfig::max_dataset_number) {
         throw std::runtime_error(
             "[Logger.tpp] The number of datasets exceeded the value of `max_dataset_number` in logger_config.hpp which is "
             + std::to_string(LoggerConfig::max_dataset_number) + " datasets"
         );
     }
+
+    datasets[dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, record_rate_hz);
+    dataset_count = dataset_count + 1;
+
+    std::string full_path_to_dataset = full_group_path + "/" + dataset_name;
+    write_attribute(full_path_to_dataset, "Logging Rate Hz", record_rate_hz);
+};
+
+template<typename T>
+void Logger::add_event_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference) {
+    std::lock_guard<std::recursive_mutex> lock(hdf5_mutex);
+
+    if (event_dataset_count >= LoggerConfig::max_event_dataset_number) {
+        throw std::runtime_error(
+            "[Logger.tpp] The number of event datasets exceeded the value of `max_event_dataset_number` in logger_config.hpp which is "
+            + std::to_string(LoggerConfig::max_event_dataset_number) + " datasets"
+        );
+    }
+
+    constexpr double unused_rate_hz = 1.0; // Only log_data() uses a dataset's rate
+
+    event_datasets[event_dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, unused_rate_hz);
+    event_dataset_count = event_dataset_count + 1;
+}
+
+template<typename T>
+std::unique_ptr<DatasetBase> Logger::create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, const double record_rate_hz) {
+    verify_group_exists(full_group_path);
 
     // [](const T*) {} ensures shared_ptr does not delete the referenced object
     std::shared_ptr<const T> data_pointer = std::shared_ptr<const T>(&data_reference, [](const T*) {});
@@ -25,12 +51,9 @@ void Logger::add_dataset(const std::string& dataset_name,
             dataset_name, full_group_path, data_pointer, hdf5_file_ptr, record_rate_hz);
 
     dataset->create_dataset();
-    datasets[dataset_count] = std::move(dataset);
-    dataset_count = dataset_count + 1;
 
-    std::string full_path_to_dataset = full_group_path + "/" + dataset_name;
-    write_attribute(full_path_to_dataset, "Logging Rate Hz", record_rate_hz);
-};
+    return dataset;
+}
 
 template<typename T>
 void Logger::write_attribute(const std::string& object_path,

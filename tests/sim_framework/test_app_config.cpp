@@ -65,6 +65,7 @@ public:
         seed = config.get_seed(1);
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {
@@ -92,6 +93,7 @@ public:
         if (gain <= 0.0) { throw std::runtime_error("StrictApp: gain must be positive"); }
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
@@ -103,6 +105,7 @@ public:
     double start_value = 0.0;
     void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations& io) override { io.tlm("start_value", start_value); }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {
         initialize_order_wrong += initialize_count.load() % 2 == 0 ? 0 : 1;
         initialize_count++;
@@ -118,6 +121,7 @@ public:
     double leader_start = -1.0;
     void configure_model(ConfigDeclarations&) override {}
     void declare_io(IoDeclarations& io) override { io.sub("leader_start", leader_start); }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {
         initialize_order_wrong += initialize_count.load() % 2 == 1 ? 0 : 1;
         initialize_count++;
@@ -133,7 +137,7 @@ static std::string sim_config(const std::string& name, const std::string& manife
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 1.0\nsimulation_rate_hz: 5.0\n"
         "number_of_monte_carlo_runs: 3\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
-        "print_io_report: false\nsim_stats_report_level: 1\n"
+        "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"" + name + "\"\nlogging_file_save_directory: \"" + dir + "/" + name + "_out\"\n"
         "app_manifest: \"" + manifest_path + "\"\n");
 }

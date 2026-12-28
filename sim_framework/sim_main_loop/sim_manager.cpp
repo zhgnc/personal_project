@@ -12,7 +12,8 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
     
     print_hdf5_file_tree   = get_yaml_value<bool>(config, "print_hdf5_file_format");
     print_file_attributes  = get_yaml_value<bool>(config, "print_hdf5_attributes_in_file_format");
-    print_io_report        = get_yaml_value<bool>(config, "print_io_report");
+    print_app_io           = get_yaml_value<bool>(config, "print_app_io");
+    print_app_cmds         = get_yaml_value<bool>(config, "print_app_cmds");
     sim_stats_report_level = static_cast<uint8_t>(get_yaml_value<int>(config, "sim_stats_report_level"));
 
     base_logging_file_name = get_yaml_value<std::string>(config, "base_logging_file_name");
@@ -50,7 +51,6 @@ SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList
 void SimManager::run() {
     sort_apps_by_priority();
     load_app_config_files();
-    check_connections_against_disabled_apps();
     validate_apps();
     run_monte_carlo_batch();
     display_run_summary();
@@ -148,20 +148,35 @@ void SimManager::display_sorted_app_info() {
 
 // Reads each app's connections and checks its config once, before the threads start
 void SimManager::load_app_config_files() {
+    ErrorReport disabled_app_report;
+
     for (std::size_t i = 0; i < app_count; i++) {
         SimAppBase& app = *app_prototypes[i].prototype;
 
         ConnectionYamlParser parser(app.name(), app.config_file());
         AppConnections app_connections = parser.parse_input_mapping();
 
-        add_app_connections(app_connections);
+        add_app_connections(app_connections, disabled_app_report);
 
         AppRunner(app, app_prototypes[i].tlm.execution_rate_hz).check_config();
     }
+
+    disabled_app_report.throw_if_errors("[APP MANIFEST] Connections to disabled apps:");
 }
 
-void SimManager::add_app_connections(const AppConnections& app_connections) {
+// A connection to a disabled app is reported here because the registry would
+// only say the app does not exist
+void SimManager::add_app_connections(const AppConnections& app_connections, ErrorReport& disabled_app_report) {
     for (std::size_t i = 0; i < app_connections.count; i++) {
+        const IoConfigSpec& spec = app_connections.specs[i];
+
+        if (app_is_disabled(spec.from_app_name) == true) {
+            disabled_app_report.record_error(spec.config_file_name + ": " + spec.destination_app + "." +
+                                             spec.input_port_name + ": Source app '" + spec.from_app_name +
+                                             "' is disabled in the app manifest (enabled: false)");
+            continue;
+        }
+
         bool connection_storage_is_full = io_connection_spec_count >= SimConfig::max_connection_number;
 
         if (connection_storage_is_full == true) {
@@ -169,62 +184,83 @@ void SimManager::add_app_connections(const AppConnections& app_connections) {
                                                                  "max_connection_number", SimConfig::max_connection_number));
         }
 
-        io_connection_specs[io_connection_spec_count] = app_connections.specs[i];
+        io_connection_specs[io_connection_spec_count] = spec;
         io_connection_spec_count++;
     }
 }
 
-// Without this the registry would only say the app does not exist
-void SimManager::check_connections_against_disabled_apps() const {
-    ErrorReport disabled_app_report;
-
-    for (std::size_t i = 0; i < io_connection_spec_count; i++) {
-        const IoConfigSpec& spec = io_connection_specs[i];
-
-        for (std::size_t k = 0; k < disabled_app_count; k++) {
-            bool source_app_is_disabled = spec.from_app_name == disabled_app_names[k];
-
-            if (source_app_is_disabled == true) {
-                disabled_app_report.record_error(spec.config_file_name + ": " + spec.destination_app + "." +
-                                                 spec.input_port_name + ": Source app '" + spec.from_app_name +
-                                                 "' is disabled in the app manifest (enabled: false)");
-            }
+bool SimManager::app_is_disabled(const std::string& app_name) const {
+    for (std::size_t i = 0; i < disabled_app_count; i++) {
+        if (disabled_app_names[i] == app_name) {
+            return true;
         }
     }
 
-    disabled_app_report.throw_if_errors("[APP MANIFEST] Connections to disabled apps:");
+    return false;
 }
 
-// Checks every app once on the prototypes before any thread starts, so a bad
-// rate or wiring mistake stops the batch with one error instead of failing in
-// every worker thread
+// Checks every app once on the prototypes before any thread starts, so a mistake
+// stops the batch with one error instead of failing in every worker thread
 void SimManager::validate_apps() {
+    validate_rates();
+    validate_io();
+    validate_commands();
+}
+
+void SimManager::validate_rates() {
     for (std::size_t i = 0; i < app_count; i++) {
-        AppRunner(*app_prototypes[i].prototype, app_prototypes[i].tlm.execution_rate_hz).check_rates(sim_rate_hz, app_prototypes[i].tlm);
+        const SimAppPrototype& app = app_prototypes[i];
+
+        AppRunner(*app.prototype, app.tlm.execution_rate_hz).check_rates(sim_rate_hz, app.tlm);
+    }
+}
+
+// Same steps as SimSingleRun::setup_io(), on a registry that is thrown away
+void SimManager::validate_io() {
+    std::unique_ptr<IoRegistry> io_registry = std::make_unique<IoRegistry>();
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        SimAppBase& app = *app_prototypes[i].prototype;
+
+        io_registry->add_app(app.name());
+
+        IoDeclarations io(*io_registry);
+        app.declare_io(io); // User defined code
     }
 
-    std::unique_ptr<IoRegistry> validation_registry = std::make_unique<IoRegistry>();
-
-    for (std::size_t i = 0; i < app_count; i++) {
-        validation_registry->add_app(app_prototypes[i].prototype->name());
-
-        IoDeclarations io(*validation_registry);
-        app_prototypes[i].prototype->declare_io(io); // User defined code
-    }
-
-    SimPort validation_sim_port;
-    validation_sim_port.declare(*validation_registry);
+    SimPort sim_port;
+    sim_port.declare(*io_registry);
 
     for (std::size_t i = 0; i < io_connection_spec_count; i++) {
         const IoConfigSpec& spec = io_connection_specs[i];
 
-        validation_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name, spec.scaling_factor);
+        io_registry->connect(spec.destination_app, spec.input_port_name, spec.from_app_name, spec.from_port_name, spec.config_file_name, spec.scaling_factor);
     }
 
-    validation_registry->resolve_and_validate();
+    io_registry->resolve_and_validate();
 
-    if (print_io_report == true) {
-        std::cout << validation_registry->io_report() << "\n";
+    if (print_app_io == true) {
+        std::cout << io_registry->io_report() << "\n";
+    }
+}
+
+// Same steps as SimSingleRun::setup_commands(), on a registry that is thrown away
+void SimManager::validate_commands() {
+    std::unique_ptr<CommandRegistry> command_registry = std::make_unique<CommandRegistry>();
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        SimAppBase& app = *app_prototypes[i].prototype;
+
+        command_registry->add_app(app.name());
+
+        CommandDeclarations cmd(*command_registry);
+        app.declare_commands(cmd); // User defined code
+    }
+
+    command_registry->throw_if_errors();
+
+    if (print_app_cmds == true) {
+        std::cout << command_registry->command_report() << "\n";
     }
 }
 

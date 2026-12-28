@@ -1,6 +1,7 @@
 #include "app_manifest.hpp"
 
 #include "../sim_main_loop/sim_port.hpp"
+#include "../telemetry/command_log.hpp"
 
 AppManifestParser::AppManifestParser(const std::string& path_to_manifest) {
     yaml_utilities = YamlParserUtilities("[APP MANIFEST]", "App manifest", path_to_manifest);
@@ -206,13 +207,22 @@ std::string AppManifestParser::resolve_config_path(const std::string& config_pat
     return config_file_path.generic_string();
 }
 
-// `sim` is the built-in app that publishes the sim's own values (sim_port.hpp)
+// `sim` is the built-in app that publishes the sim's own values (sim_port.hpp), and
+// `cmds` is the HDF5 group of the command log (command_log.hpp)
 bool AppManifestParser::check_name_not_reserved(const AppManifestEntry& app) {
     bool name_is_reserved = app.instance_name == SimPort::app_name;
 
     if (name_is_reserved == true) {
         yaml_utilities.record_error(yaml_utilities.line_label(app.line) + "App name '" + app.instance_name +
                                     "' is reserved for the sim's own values (input_mapping `from_app_name: sim`)");
+        return false;
+    }
+
+    bool name_is_command_log = app.instance_name == CommandLog::group_name;
+
+    if (name_is_command_log == true) {
+        yaml_utilities.record_error(yaml_utilities.line_label(app.line) + "App name '" + app.instance_name +
+                                    "' is reserved for the command log's HDF5 group");
         return false;
     }
 

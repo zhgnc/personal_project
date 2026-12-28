@@ -43,7 +43,7 @@ TEST(SensorApps, AllChecks) {
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 20.0\nsimulation_rate_hz: 5.0\n"
         "number_of_monte_carlo_runs: 2\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
-        "print_io_report: true\nsim_stats_report_level: 1\n"
+        "print_app_io: true\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"sensors\"\nlogging_file_save_directory: \"" + dir + "/out\"\n"
         "app_manifest: \"" + manifest + "\"\n");
 

@@ -80,6 +80,7 @@ public:
         io.tlm("f", f);
         io.tlm("iv", iv);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {
         // The subscriber's scaled copies must never write back into this app's members
@@ -125,6 +126,7 @@ public:
         io.sub("f_tripled", f_tripled);
         io.sub("iv_scaled", iv_scaled);
     }
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {
         bool right = rate_dps == rate_plain * rad2deg;
@@ -182,7 +184,7 @@ static std::string run_sim(const std::string& name, const std::string& sub_confi
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 1.0\nsimulation_rate_hz: 5.0\n"
         "number_of_monte_carlo_runs: 3\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
-        "print_io_report: false\nsim_stats_report_level: 1\n"
+        "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"" + name + "\"\nlogging_file_save_directory: \"" + dir + "/" + name + "_out\"\n"
         "app_manifest: \"" + manifest + "\"\n");
     std::string message;
@@ -227,6 +229,7 @@ public:
         matrix_reads_right += right ? 1 : 0;
     }
     void declare_io(IoDeclarations&) override {}
+    void declare_commands(CommandDeclarations&) override {}
     void initialize(SimControl&) override {}
     void step(SimControl&) override {}
     void teardown(SimControl&) override {}
@@ -241,7 +244,7 @@ static std::string run_matrix_app(const std::string& name, const std::string& ap
         "sim_start_time_sec: 0.0\nsim_stop_time_sec: 1.0\nsimulation_rate_hz: 5.0\n"
         "number_of_monte_carlo_runs: 3\nnumber_of_threads: 2\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
-        "print_io_report: false\nsim_stats_report_level: 1\n"
+        "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
         "base_logging_file_name: \"" + name + "\"\nlogging_file_save_directory: \"" + dir + "/" + name + "_out\"\n"
         "app_manifest: \"" + manifest + "\"\n");
     std::string message;

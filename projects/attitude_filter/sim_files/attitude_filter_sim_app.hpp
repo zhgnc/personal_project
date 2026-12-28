@@ -54,6 +54,8 @@ public:
         io.tlm_debug("rot_vec_residual",            af.outputs.rot_vec_residual);
     }
 
+    void declare_commands(CommandDeclarations&) override {}
+
     // Post processing needs this to compare the estimates to the gyro truth
     void initialize(SimControl& sim_ctrl) override {
         sim_ctrl.write_attribute("q_body_to_gyro", af.config.q_body_to_gyro);
