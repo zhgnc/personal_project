@@ -7,12 +7,13 @@
 //
 //   - { name: pointing_script, class: LuaScriptApp, enabled: true, priority: 1, execution_rate_hz: 5.0 }
 //
-// The script is plain Lua, without random numbers, the clock or files, and with four more functions:
+// The script is plain Lua, without random numbers, the clock or files, and with five more functions:
 //
 //   cmd("app.command", ...)                         send a command now
 //   cmd_sim_time(sim_time_sec, "app.command", ...)  send it at this sim time, or now if it has passed
 //   get_tlm("app.tlm_name")                         the value now of any tlm or tlm_debug, recorded or not
 //   wait(seconds)                                   pause the script, at least until its next step
+//   end_sim("type", "reason", "message")            stop this run, like SimControl::end_sim()
 //
 // Both cmd functions return true (accepted) or false (rejected). A number or a bool is the same
 // in Lua, a vector, quat or rot_vec is a list { 1, 2, 3 }, and a matrix is a list of rows. Lists
@@ -39,6 +40,12 @@
 //
 // An app that runs before the script (a lower priority) has already stepped when its telemetry
 // is read, and one that runs after it has not, so its value is from the step before.
+//
+// end_sim() takes the names in StopType and StopReason. The reason and message can be left out:
+//
+//   end_sim("AfterCycle", "ReachedEndObjective", "the filter converged")
+//
+// Like in an app, the script carries on after end_sim() until it waits or ends.
 //
 // Any Lua error ends the run with StopReason::LuaScriptFailure and the file and line.
 

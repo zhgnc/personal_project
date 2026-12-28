@@ -22,7 +22,7 @@ void LuaScriptApp::start_script(CommandRegistry& command_registry, const IoRegis
 }
 
 void LuaScriptApp::step(SimControl& sim_ctrl) {
-    std::string error = script_run->step();
+    std::string error = script_run->step(sim_ctrl);
 
     if (error.empty() == false) {
         sim_ctrl.end_sim(StopType::AfterCycle, StopReason::LuaScriptFailure, name() + ": " + error);

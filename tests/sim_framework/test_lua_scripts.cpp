@@ -359,6 +359,9 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"wait()",                                "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
         {"wait(-1)",                              "script.lua:3: wait() cannot wait -1.0 seconds"},
         {"wait(1, 'gyro.reset')",                 "script.lua:3: wait() only takes a number of seconds"},
+        {"end_sim()",                             "script.lua:3: bad argument #1 to 'end_sim' (string expected, got no value)"},
+        {"end_sim('NoStop')",                     "script.lua:3: end_sim() has no stop type 'NoStop' (choose from: AfterApp AfterCycle)"},
+        {"end_sim('AfterCycle', 'Done')",         "script.lua:3: end_sim() has no stop reason 'Done' (choose from: ReachedConfiguredStopTime"},
         {"while true do end",                     "script.lua:3: The script ran 10000000 instructions without waiting"},
         {"coroutine.wrap(function() while true do end end)()", "The script ran 10000000 instructions without waiting"},
         {"while true do pcall(function() while true do end end) end", "The script ran 10000000 instructions without waiting"},
@@ -379,6 +382,53 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
     }
 }
 
+static std::string read_sim_attribute(const std::string& file_path, const std::string& name) {
+    H5::H5File file(file_path, H5F_ACC_RDONLY);
+    H5::Attribute attribute = file.openGroup("/sim").openAttribute(name);
+    std::string text;
+    attribute.read(attribute.getStrType(), text);
+    return text;
+}
+
+TEST(LuaScripts, EndSimStopsTheRunWithoutFailingIt) {
+    SimResult result = run_sim("end_sim", {
+        {"script.lua", "while get_tlm('gyro.angle_deg') < 20 do wait(0) end\n"
+                       "end_sim('AfterCycle', 'ReachedEndObjective', 'angle reached')\n"
+                       "end_sim('AfterApp', 'HardwareFailure', 'too late')    -- the first one counts\n"
+                       "cmd('gyro.reset')\nwait(0)\ncmd('imu.reset')\n"}}, 2);
+
+    EXPECT_EQ(result.error, "") << result.console;
+
+    for (int run = 1; run <= 2; run++) {
+        EXPECT_EQ(read_sim_attribute(result.file(run), "stop_reason"), "Reached End Objective");
+        EXPECT_EQ(read_sim_attribute(result.file(run), "stop_message"), "angle reached");
+        EXPECT_EQ(sent_commands(result.file(run)), std::vector<std::string>({"0.4 gyro.reset"}));
+        EXPECT_EQ(read_hdf5_dataset<double>(result.file(run), "/gyro/angle_deg").size(), 3u) << "AfterCycle finishes the step";
+    }
+}
+
+TEST(LuaScripts, EndSimTakesEveryTypeAndReason) {
+    SimResult after_app = run_sim("end_after_app", {{"script.lua", "wait(0.4)\nend_sim('AfterApp')\n"}});
+
+    EXPECT_EQ(after_app.error, "") << after_app.console;
+    EXPECT_EQ(read_sim_attribute(after_app.file(), "stop_reason"), "Not Specified");
+    EXPECT_EQ(read_hdf5_dataset<double>(after_app.file(), "/gyro/angle_deg").size(), 2u) << "AfterApp skips the rest of the step";
+
+    std::map<std::string, StopReason> reasons = {
+        {"ReachedConfiguredStopTime", StopReason::ReachedConfiguredStopTime}, {"ReachedEndObjective", StopReason::ReachedEndObjective},
+        {"AlgorithmFailure", StopReason::AlgorithmFailure},     {"SoftwareFailure", StopReason::SoftwareFailure},
+        {"HardwareFailure", StopReason::HardwareFailure},       {"NumericalFailure", StopReason::NumericalFailure},
+        {"ConvergenceFailure", StopReason::ConvergenceFailure}, {"ViolatedConstraint", StopReason::ViolatedConstraint},
+        {"LuaScriptFailure", StopReason::LuaScriptFailure},     {"NotSpecified", StopReason::NotSpecified}};
+
+    for (const std::pair<const std::string, StopReason>& reason : reasons) {
+        SimResult result = run_sim("end_reasons", {{"script.lua", "end_sim('AfterCycle', '" + reason.first + "', 'done')\n"}});
+
+        EXPECT_EQ(read_sim_attribute(result.file(), "stop_reason"), stop_reason_to_string(reason.second));
+        EXPECT_EQ(result.error.empty(), reason.second != StopReason::LuaScriptFailure) << reason.first << "\n" << result.error;
+    }
+}
+
 TEST(LuaScripts, FailedScriptEndsOnlyItsOwnRun) {
     SimResult result = run_sim("one_bad_run", {{"script.lua",
         "cmd_sim_time(0.4, 'gyro.set_drawn', 0.5)\nwait(0.4)\n"
@@ -390,11 +440,7 @@ TEST(LuaScripts, FailedScriptEndsOnlyItsOwnRun) {
     for (int run = 1; run <= 3; run++) {
         EXPECT_EQ(read_hdf5_dataset<double>(result.file(run), "/gyro/drawn").size(), 5u) << "the step it failed in is still logged";
 
-        H5::H5File file(result.file(run), H5F_ACC_RDONLY);
-        H5::Attribute reason = file.openGroup("/sim").openAttribute("stop_reason");
-        std::string text;
-        reason.read(reason.getStrType(), text);
-        EXPECT_EQ(text, "Lua Script Failure");
+        EXPECT_EQ(read_sim_attribute(result.file(run), "stop_reason"), "Lua Script Failure");
     }
 }
 

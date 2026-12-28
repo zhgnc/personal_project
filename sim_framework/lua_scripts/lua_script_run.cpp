@@ -27,6 +27,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     lua_register(L, "cmd_sim_time", cmd_sim_time);
     lua_register(L, "get_tlm",      get_tlm);
     lua_register(L, "wait",         wait);
+    lua_register(L, "end_sim",      end_sim);
     lua_register(L, "print",        print);
 
     script = lua_newthread(L);
@@ -64,11 +65,12 @@ void LuaScriptRun::open_libraries() {
     }
 }
 
-std::string LuaScriptRun::step() {
+std::string LuaScriptRun::step(SimControl& app_sim_ctrl) {
     if (script_has_ended == true || now_usec() < wake_time_usec) {
         return "";
     }
 
+    sim_ctrl               = &app_sim_ctrl;
     instructions_this_step = 0;
 
     int result_count = 0;
@@ -138,6 +140,20 @@ int LuaScriptRun::wait(lua_State* L) {
     run_of(L).wake_time_usec = run_of(L).now_usec() + std::llround(seconds * 1e6);
 
     return lua_yield(L, 0); // Even wait(0) lasts until the next step, so the sim can move on
+}
+
+int LuaScriptRun::end_sim(lua_State* L) {
+    const char* type_name    = luaL_checkstring(L, 1);
+    const char* reason_name  = luaL_optstring(L, 2, "NotSpecified");
+    const char* stop_message = luaL_optstring(L, 3, "");
+
+    run_of(L).request_stop(type_name, reason_name, stop_message);
+
+    if (run_of(L).message.empty() == false) {
+        return luaL_error(L, "%s", run_of(L).message.c_str());
+    }
+
+    return 0;
 }
 
 // Lua's own print() writes to the console in pieces, which mix with the other runs' text
@@ -309,6 +325,52 @@ void LuaScriptRun::stop_endless_step(lua_State* L, lua_Debug*) {
                     SimConfig::max_script_instructions_per_step);
     lua_concat(L, 2);
     lua_error(L);
+}
+
+void LuaScriptRun::request_stop(const char* type_name, const char* reason_name, const char* stop_message) {
+    message.clear();
+
+    if (registry == nullptr) {
+        message = "end_sim() cannot be called after the run has ended";
+        return;
+    }
+
+    const StopTypeName* type     = nullptr;
+    const StopReasonName* reason = nullptr;
+    std::string type_names;
+    std::string reason_names;
+
+    for (const StopTypeName& listed : stop_types) {
+        type_names += std::string(" ") + listed.name;
+
+        if (std::string(listed.name) == type_name) {
+            type = &listed;
+        }
+    }
+
+    for (const StopReasonName& listed : stop_reasons) {
+        reason_names += std::string(" ") + listed.name;
+
+        if (std::string(listed.name) == reason_name) {
+            reason = &listed;
+        }
+    }
+
+    if (type == nullptr) {
+        message = std::string("end_sim() has no stop type '") + type_name + "' (choose from:" + type_names + ")";
+        return;
+    }
+
+    if (reason == nullptr) {
+        message = std::string("end_sim() has no stop reason '") + reason_name + "' (choose from:" + reason_names + ")";
+        return;
+    }
+
+    try {
+        sim_ctrl->end_sim(type->type, reason->reason, stop_message);
+    } catch (...) {
+        message = describe_exception();
+    }
 }
 
 int64_t LuaScriptRun::now_usec() const {
