@@ -153,7 +153,7 @@ void SimSingleRun::setup_commands() {
         LuaScriptApp* script_app = dynamic_cast<LuaScriptApp*>(apps[i].get()); // Only scripts can send commands
 
         if (script_app != nullptr) {
-            script_app->start_run(*command_registry, sim_port.sim_time_sec, run_number);
+            script_app->start_run(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
         }
     }
 

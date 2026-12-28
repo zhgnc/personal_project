@@ -2,6 +2,7 @@
 #define IO_REGISTRY_TPP
 
 #include "io_registry.hpp"
+#include "port_numbers.hpp"
 #include "../telemetry/port_dataset.hpp"
 
 template<typename T>
@@ -52,6 +53,7 @@ void IoRegistry::add_record(const std::string& port_name, T& class_data_ptr, Por
     record.size_bytes = sizeof(T);
     record.type       = std::type_index(typeid(T));
     record.type_name  = PortTypeName<T>::get();
+    record.numbers    = PortNumbersOf<T>::describe();
     record.kind       = kind;
 
     record.owner_app_numerical_index = declaring_app_numerical_index;

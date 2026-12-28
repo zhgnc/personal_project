@@ -14,7 +14,7 @@
 // This header sits at the framework root rather than inside a folder because
 // every part of the framework depends on it
 struct SimConfig {
-    static constexpr std::size_t max_app_number    = 50; // Apps in one simulation
+    static constexpr std::size_t max_app_number    = 50; // Apps in one simulation, counting Lua scripts and the built-in `sim` app
     static constexpr std::size_t max_thread_number = 32; // Monte Carlo worker threads
 
     static constexpr std::size_t max_port_number           = 512; // Declared ports per run, all apps

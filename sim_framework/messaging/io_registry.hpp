@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <typeindex>
 #include <typeinfo>
 #include <type_traits>
@@ -85,6 +86,10 @@ public:
     const AppIoInfo& plan_for(const std::string& app_name) const;
     void copy_data(const AppIoInfo& plan) const;
     void time_stamp_outputs(const AppIoInfo& plan, uint64_t sim_time_usec);
+
+    // The output named 'app_name.tlm_name', recorded or not. nullptr when there is none
+    const PortRecord* find_tlm(std::string_view full_name) const;
+    std::string unknown_tlm_message(const std::string& full_name) const;
 
     // Internal use. Callers loop from 0 to the count and read one at a time
     std::size_t port_count() const { return port_record_count; }
