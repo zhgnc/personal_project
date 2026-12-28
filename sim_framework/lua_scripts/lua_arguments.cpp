@@ -1,10 +1,22 @@
 #include "lua_arguments.hpp"
 
+#include <algorithm>
+#include <span>
+
 #include <lua.hpp>
 
 LuaArguments::LuaArguments(const CommandRegistry& registry) {
-    value_capacity  = registry.largest_argument_count();
-    number_capacity = registry.largest_number_count();
+    for (std::size_t i = 0; i < registry.command_count(); i++) {
+        std::span<const CommandArgumentType> argument_types = registry.command_at(i).argument_types;
+        std::size_t number_count_of_command                 = 0;
+
+        for (const CommandArgumentType& type : argument_types) {
+            number_count_of_command += type.rows * type.columns;
+        }
+
+        value_capacity  = std::max(value_capacity, argument_types.size());
+        number_capacity = std::max(number_capacity, number_count_of_command);
+    }
 
     values  = std::make_unique<CommandValue[]>(value_capacity);
     numbers = std::make_unique<double[]>(number_capacity);

@@ -1,6 +1,5 @@
 #include "command_registry.hpp"
 
-#include <algorithm>
 #include <cmath>
 #include <format>
 #include <sstream>
@@ -109,32 +108,6 @@ std::string CommandRegistry::check_argument(const std::string& full_name, std::s
     }
 
     return signature_of(record) + ": Argument " + std::to_string(argument_index + 1) + " must be " + value_error;
-}
-
-std::size_t CommandRegistry::largest_argument_count() const {
-    std::size_t largest = 0;
-
-    for (std::size_t i = 0; i < command_record_count; i++) {
-        largest = std::max(largest, command_records[i].argument_types.size());
-    }
-
-    return largest;
-}
-
-std::size_t CommandRegistry::largest_number_count() const {
-    std::size_t largest = 0;
-
-    for (std::size_t i = 0; i < command_record_count; i++) {
-        std::size_t number_count = 0;
-
-        for (const CommandArgumentType& type : command_records[i].argument_types) {
-            number_count += type.rows * type.columns;
-        }
-
-        largest = std::max(largest, number_count);
-    }
-
-    return largest;
 }
 
 std::string CommandRegistry::check_value(const CommandArgumentType& type, const CommandValue& value) {
