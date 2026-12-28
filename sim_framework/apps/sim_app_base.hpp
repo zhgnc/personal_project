@@ -32,21 +32,19 @@
 // state in members. Anything shared between runs would break run isolation.
 class SimAppBase : public AppBase {
 public:
-    SimAppBase(std::string app_of_name,
-               int schedule_priority,
-               const std::string& path_to_config)
-    : AppBase(app_of_name, schedule_priority, path_to_config) {}
+    SimAppBase(std::string app_of_name, int schedule_priority, const std::string& path_to_config)
+        : AppBase(app_of_name, schedule_priority, path_to_config) {}
 
     // Virtual functions user defines
     void configure_model(ConfigDeclarations& config) override = 0;
-    void declare_io(IoDeclarations& io) override = 0;
-    void declare_commands(CommandDeclarations& cmd) override = 0;
-    void initialize(SimControl& sim_ctrl) override = 0;
-    void step(SimControl& sim_ctrl) override = 0;
-    void teardown(SimControl& sim_ctrl) override = 0;
+    void declare_io(IoDeclarations& io)              override = 0;
+    void declare_commands(CommandDeclarations& cmd)  override = 0;
+    void initialize(SimControl& sim_ctrl)            override = 0;
+    void step(SimControl& sim_ctrl)                  override = 0;
+    void teardown(SimControl& sim_ctrl)              override = 0;
 
 private:
-    // `final` stops an app from overriding these, so only scripts can send commands
+    // `final` stops an app from overriding these because these feature are only used by lua scripts
     void check_script(ErrorReport&) const final {}
     void start_script(CommandRegistry&, const IoRegistry&, const double&, uint64_t) final {}
 };
