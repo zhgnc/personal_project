@@ -2,6 +2,8 @@
 
 #include <format>
 
+#include "../lua_scripts/lua_script_app.hpp"
+
 SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     print_hdf5_file_tree   = config_data.print_hdf5_file_tree;
     print_file_attributes  = config_data.print_file_attributes;
@@ -146,6 +148,14 @@ void SimSingleRun::setup_commands() {
     }
 
     command_registry->throw_if_errors();
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        LuaScriptApp* script_app = dynamic_cast<LuaScriptApp*>(apps[i].get()); // Only scripts can send commands
+
+        if (script_app != nullptr) {
+            script_app->start_run(*command_registry, sim_port.sim_time_sec, run_number);
+        }
+    }
 
     if (command_registry->command_count() == 0) {
         return;

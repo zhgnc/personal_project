@@ -40,6 +40,16 @@ public:
     std::string check_command(const std::string& full_name, const CommandArguments& arguments) const; // Empty when it can be sent
     bool send_command(const std::string& full_name, const CommandArguments& arguments);
 
+    // The parts of check_command(), for a sender that does not know every value yet
+    bool has_command(const std::string& full_name) const;
+    std::size_t argument_count(const std::string& full_name) const; // 0 when there is no such command
+    std::string check_argument_count(const std::string& full_name, std::size_t sent_argument_count) const;
+    std::string check_argument(const std::string& full_name, std::size_t argument_index, const CommandValue& value) const;
+
+    // The most any one command takes, for a sender's buffers
+    std::size_t largest_argument_count() const;
+    std::size_t largest_number_count() const;
+
     std::size_t command_count() const { return command_record_count; }
     std::string command_report() const;
 
@@ -60,7 +70,7 @@ private:
     // Sending checks
     std::size_t find_command_index(const std::string& full_name) const; // Command count when not found
     std::string unknown_command_message(const std::string& full_name) const;
-    static std::string check_argument(const CommandArgumentType& type, const CommandValue& value);
+    static std::string check_value(const CommandArgumentType& type, const CommandValue& value);
 
     // Text for messages and the report
     static std::string signature_of(const CommandRecord& record);

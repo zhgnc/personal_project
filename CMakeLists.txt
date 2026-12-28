@@ -44,7 +44,7 @@ add_library(sim_framework STATIC ${FRAMEWORK_SRC})
 target_include_directories(sim_framework PUBLIC ${PROJECT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/sim_framework)
 target_link_libraries(sim_framework
   PUBLIC  hdf5_cpp-static yaml-cpp::yaml-cpp
-  PRIVATE sim_compile_options)
+  PRIVATE sim_compile_options Lua::lua)
 
 file(GLOB_RECURSE PROJECT_SRC CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/projects/*.cpp")
 add_library(sim_projects STATIC ${PROJECT_SRC})

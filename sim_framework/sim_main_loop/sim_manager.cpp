@@ -1,5 +1,8 @@
 #include "sim_manager.hpp"
 
+#include "../lua_scripts/lua_script_app.hpp"
+#include "../utilities/describe_exception.hpp"
+
 SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList& available_apps) {
     YAML::Node config = load_yaml_file(path_to_sim_config);
 
@@ -208,6 +211,7 @@ void SimManager::validate_apps() {
     validate_rates();
     validate_io();
     validate_commands();
+    validate_scripts();
 }
 
 void SimManager::validate_rates() {
@@ -267,6 +271,20 @@ void SimManager::validate_commands() {
     }
 }
 
+void SimManager::validate_scripts() {
+    ErrorReport script_report;
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        const LuaScriptApp* script_app = dynamic_cast<const LuaScriptApp*>(app_prototypes[i].prototype.get());
+
+        if (script_app != nullptr) {
+            script_app->check_script(script_report);
+        }
+    }
+
+    script_report.throw_if_errors("[LUA SCRIPTS] Script problems:");
+}
+
 // Worker function executed by each thread in the pool. Each worker claims 
 // the next available Monte Carlo run, builds an independent SimSingleRun, 
 // executes it, and then returns for another run until no work remains.
@@ -286,16 +304,17 @@ void SimManager::thread_job() {
 
         } // mutex is automatically unlocked here because std::lock_guard goes out of scope
 
-        // An exception that leaves a thread ends the whole program, so a run that fails is
-        // recorded here and the other runs carry on. H5::Exception is not a std::exception
+        // An exception that leaves a thread ends the whole program, so a failed run is
+        // recorded here and the other runs carry on
         try {
-            record_run_stats(execute_single_run(run_number));
-        } catch (const H5::Exception& exception) {
-            record_failed_run(run_number, "HDF5 error in " + exception.getFuncName() + ": " + exception.getDetailMsg());
-        } catch (const std::exception& exception) {
-            record_failed_run(run_number, exception.what());
+            SimRunStats run_stats = execute_single_run(run_number);
+            record_run_stats(run_stats);
+
+            if (run_stats.stop_reason == StopReason::LuaScriptFailure) {
+                record_failed_run(run_number, stop_reason_to_string(run_stats.stop_reason) + " in " + run_stats.stop_message);
+            }
         } catch (...) {
-            record_failed_run(run_number, "Unknown exception");
+            record_failed_run(run_number, describe_exception());
         }
     }
 }

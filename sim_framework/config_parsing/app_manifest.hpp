@@ -9,7 +9,7 @@
 //
 // `priority` sets the execution order (lower steps first) and must be unique
 // among enabled apps. `config_file` is relative to the manifest's own folder, and
-// every app needs one. `tlm_level` is off, required, or debug (see recorder.hpp).
+// every app needs one, which for a LuaScriptApp is its script. `tlm_level` is off, required, or debug (see recorder.hpp).
 // Every problem in the file is reported at once.
 
 #include <array>

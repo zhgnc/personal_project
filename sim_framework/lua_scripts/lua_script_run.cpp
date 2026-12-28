@@ -1,0 +1,250 @@
+#include "lua_script_run.hpp"
+
+#include <cmath>
+#include <iostream>
+
+#include "../utilities/console_mutex.hpp"
+#include "../utilities/describe_exception.hpp"
+
+LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& script_app_name, CommandRegistry& command_registry,
+                           const double& current_sim_time_sec, uint64_t current_run_number, uint64_t random_seed)
+: arguments(command_registry) {
+    app_name     = script_app_name;
+    registry     = &command_registry;
+    sim_time_sec = &current_sim_time_sec;
+    run_number   = current_run_number;
+    main_state   = make_lua_state();
+
+    lua_State* L = main_state.get();
+
+    // Every coroutine starts with a copy of these two
+    *static_cast<LuaScriptRun**>(lua_getextraspace(L)) = this;
+    lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, instructions_per_check);
+
+    open_libraries(random_seed);
+    lua_register(L, "cmd",          cmd);
+    lua_register(L, "cmd_sim_time", cmd_sim_time);
+    lua_register(L, "wait",         wait);
+    lua_register(L, "print",        print);
+
+    script = lua_newthread(L);
+
+    const LuaFile& file = script_to_run.main_file();
+    luaL_loadbufferx(script, file.text.data(), file.text.size(), ("@" + file.label).c_str(), "t"); // Checked before the runs started
+}
+
+// Closing Lua can still run script code (__gc), so it closes before the other members are gone
+LuaScriptRun::~LuaScriptRun() {
+    registry = nullptr;
+    main_state.reset();
+}
+
+void LuaScriptRun::open_libraries(uint64_t random_seed) {
+    lua_State* L = main_state.get();
+
+    luaL_requiref(L, LUA_GNAME,       luaopen_base,      1);
+    luaL_requiref(L, LUA_COLIBNAME,   luaopen_coroutine, 1);
+    luaL_requiref(L, LUA_TABLIBNAME,  luaopen_table,     1);
+    luaL_requiref(L, LUA_STRLIBNAME,  luaopen_string,    1);
+    luaL_requiref(L, LUA_UTF8LIBNAME, luaopen_utf8,      1);
+    luaL_requiref(L, LUA_MATHLIBNAME, luaopen_math,      1);
+
+    lua_getfield(L, -1, "randomseed");
+    lua_pushinteger(L, static_cast<lua_Integer>(random_seed));
+    lua_call(L, 1, 0);
+    lua_settop(L, 0);
+
+    for (const char* name : {"load", "loadfile", "dofile"}) {
+        lua_pushnil(L);
+        lua_setglobal(L, name);
+    }
+}
+
+std::string LuaScriptRun::step() {
+    if (script_has_ended == true || now_usec() < wake_time_usec) {
+        return "";
+    }
+
+    instructions_this_step = 0;
+
+    int result_count = 0;
+    int status       = lua_resume(script, main_state.get(), 0, &result_count);
+
+    if (status == LUA_YIELD) {
+        lua_pop(script, result_count);
+        return "";
+    }
+
+    script_has_ended = true;
+
+    if (status == LUA_OK) {
+        return "";
+    }
+
+    const char* error = lua_tostring(script, -1);
+
+    if (error == nullptr) {
+        return std::string("error() was called with a ") + luaL_typename(script, -1) + " instead of a message";
+    }
+
+    return error;
+}
+
+int LuaScriptRun::cmd(lua_State* L) {
+    return send(L);
+}
+
+int LuaScriptRun::cmd_sim_time(lua_State* L) {
+    int64_t send_time_usec = std::llround(take_seconds(L) * 1e6);
+
+    if (send_time_usec <= run_of(L).now_usec()) {
+        return send(L);
+    }
+
+    check_can_wait(L);
+    run_of(L).wake_time_usec = send_time_usec;
+
+    return lua_yieldk(L, 0, 0, finish_waiting);
+}
+
+int LuaScriptRun::wait(lua_State* L) {
+    if (lua_gettop(L) > 1) {
+        return luaL_error(L, "wait() only takes a number of seconds");
+    }
+
+    double seconds = take_seconds(L);
+
+    if (seconds < 0.0) {
+        return luaL_error(L, "wait() cannot wait %f seconds", seconds);
+    }
+
+    check_can_wait(L);
+    run_of(L).wake_time_usec = run_of(L).now_usec() + std::llround(seconds * 1e6);
+
+    return lua_yield(L, 0); // Even wait(0) lasts until the next step, so the sim can move on
+}
+
+// Lua's own print() writes to the console in pieces, which mix with the other runs' text
+int LuaScriptRun::print(lua_State* L) {
+    LuaScriptRun& run  = run_of(L);
+    int argument_count = lua_gettop(L);
+
+    run.message.clear();
+
+    for (int i = 1; i <= argument_count; i++) {
+        if (i > 1) {
+            run.message += "\t";
+        }
+
+        run.message += luaL_tolstring(L, i, nullptr);
+        lua_pop(L, 1);
+    }
+
+    std::lock_guard<std::mutex> lock(console_mutex);
+    std::cout << "[" << run.app_name << "] Run #" << run.run_number << " at " << *run.sim_time_sec << " sec: " << run.message << "\n";
+
+    return 0;
+}
+
+LuaScriptRun& LuaScriptRun::run_of(lua_State* L) {
+    return **static_cast<LuaScriptRun**>(lua_getextraspace(L));
+}
+
+// Removes the time, so the command's name is first like it is for cmd()
+double LuaScriptRun::take_seconds(lua_State* L) {
+    double seconds = luaL_checknumber(L, 1);
+
+    bool is_a_time = std::abs(seconds) < 1e12; // Also false for NaN
+
+    if (is_a_time == false) {
+        luaL_error(L, "%f is not a time in seconds", seconds);
+    }
+
+    lua_remove(L, 1);
+    return seconds;
+}
+
+void LuaScriptRun::check_can_wait(lua_State* L) {
+    if (L != run_of(L).script) {
+        luaL_error(L, "A coroutine made by the script cannot wait, only the script itself can");
+    }
+}
+
+int LuaScriptRun::finish_waiting(lua_State* L, int, lua_KContext) {
+    return send(L);
+}
+
+int LuaScriptRun::send(lua_State* L) {
+    luaL_checkstring(L, 1);
+
+    LuaScriptRun& run         = run_of(L);
+    bool command_was_accepted = run.send_command(L);
+
+    if (run.message.empty() == false) {
+        return luaL_error(L, "%s", run.message.c_str());
+    }
+
+    lua_pushboolean(L, command_was_accepted);
+
+    return 1;
+}
+
+bool LuaScriptRun::send_command(lua_State* L) {
+    message.clear();
+
+    if (registry == nullptr) {
+        message = "Commands cannot be sent after the run has ended";
+        return false;
+    }
+
+    bool command_was_accepted = false;
+
+    try {
+        std::string command_name = lua_tostring(L, 1);
+        read_arguments(L, command_name);
+
+        if (message.empty() == true) {
+            command_was_accepted = registry->send_command(command_name, arguments.sent());
+        }
+    } catch (...) {
+        message = describe_exception();
+    }
+
+    return command_was_accepted;
+}
+
+void LuaScriptRun::read_arguments(lua_State* L, const std::string& command_name) {
+    int argument_count = lua_gettop(L) - 1;
+
+    arguments.clear();
+    message = registry->check_argument_count(command_name, static_cast<std::size_t>(argument_count));
+
+    for (int i = 1; i <= argument_count && message.empty() == true; i++) {
+        std::string problem = arguments.add(L, i + 1);
+
+        if (problem.empty() == false) {
+            message = "Argument " + std::to_string(i) + " of '" + command_name + "' " + problem;
+        }
+    }
+}
+
+// A loop that never waits would otherwise hang the run, and the batch with it
+void LuaScriptRun::stop_endless_step(lua_State* L, lua_Debug*) {
+    LuaScriptRun& run          = run_of(L);
+    run.instructions_this_step = run.instructions_this_step + instructions_per_check;
+
+    if (run.instructions_this_step < SimConfig::max_script_instructions_per_step) {
+        return;
+    }
+
+    lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, 1); // Fails every instruction from now on, so pcall() cannot keep the loop alive
+    luaL_where(L, 0);
+    lua_pushfstring(L, "The script ran %d instructions without waiting. Does a loop need a wait()?",
+                    SimConfig::max_script_instructions_per_step);
+    lua_concat(L, 2);
+    lua_error(L);
+}
+
+int64_t LuaScriptRun::now_usec() const {
+    return std::llround(*sim_time_sec * 1e6);
+}

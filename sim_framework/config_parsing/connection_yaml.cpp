@@ -9,6 +9,10 @@ ConnectionYamlParser::ConnectionYamlParser(const std::string& owning_app_name, c
 }
 
 AppConnections ConnectionYamlParser::parse_input_mapping() {
+    if (yaml_utilities.path().empty() == true) { // A Lua script, the only app without a config file
+        return {};
+    }
+
     YAML::Node root = yaml_utilities.load_root();
 
     bool file_is_not_a_map = root.IsMap() == false; // A map is a file with only key values pairs

@@ -9,6 +9,10 @@ set(SIM_YAML_CPP_VERSION  0.9.0)
 set(SIM_YAML_CPP_URL      https://github.com/jbeder/yaml-cpp/releases/download/yaml-cpp-0.9.0/yaml-cpp-yaml-cpp-0.9.0.tar.gz)
 set(SIM_YAML_CPP_SHA256   298593d9c440fd9034b8b193d96318b76d49bc97c6ceadb7b0836edf0b6d7539)
 
+set(SIM_LUA_VERSION       5.4.9)
+set(SIM_LUA_URL           https://www.lua.org/ftp/lua-5.4.9.tar.gz)
+set(SIM_LUA_SHA256        2335b6c582a52654f94612bf10d2f4672805d05329aa6568b1d8cd9e5c6fb8e6)
+
 set(SIM_GTEST_VERSION     1.18.0)
 set(SIM_GTEST_URL         https://github.com/google/googletest/releases/download/v1.18.0/googletest-1.18.0.tar.gz)
 set(SIM_GTEST_SHA256      6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5)

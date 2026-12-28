@@ -112,7 +112,7 @@ TEST(AppManifest, AllChecks) {
         try { SimManager manager(sim_config("missing", manifest), available_apps); }
         catch (const IoWiringError& error) { message = error.what(); }
         expect(contains(message, "App 'pub' uses class 'Publsher', which is not in this project's AppClassList "
-                                 "(available classes: Publisher, Subscriber)"),
+                                 "(available classes: LuaScriptApp, Publisher, Subscriber)"),
                "a class missing from the AppClassList lists every available class");
     }
     {

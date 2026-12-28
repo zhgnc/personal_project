@@ -10,6 +10,8 @@
 //   };
 //
 //   SimManager sim(path_to_sim_config, available_apps);
+//
+// The framework's own LuaScriptApp is always available and is not listed
 
 #include <array>
 #include <cstddef>

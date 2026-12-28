@@ -13,6 +13,11 @@ AppConfigReader::AppConfigReader(const std::string& app_name,
     dispersion_stream = stream;
     sim_values        = sim_config_values;
 
+    if (path_to_config.empty() == true) { // A Lua script, the only app without a config file
+        app_config = YAML::Node(YAML::NodeType::Map);
+        return;
+    }
+
     YAML::Node root = yaml_utilities.load_root();
 
     app_config = root["app_config"];
