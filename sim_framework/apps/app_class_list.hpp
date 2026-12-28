@@ -11,7 +11,8 @@
 //
 //   SimManager sim(path_to_sim_config, available_apps);
 //
-// The framework's own LuaScriptApp is always available and is not listed
+// LuaScriptApp, the class that runs Lua scripts, is part of the framework, so the manifest can
+// use it without listing it here. No script runs unless the manifest has one
 
 #include <array>
 #include <cstddef>
