@@ -13,7 +13,7 @@ CommandLog::CommandLog(Logger& shared_sim_logger, const double& current_sim_time
 }
 
 void CommandLog::record(const std::string& full_name, bool was_accepted) {
-    command = full_name;
+    command.set(full_name);
 
     if (was_accepted == true) {
         accept_count++;

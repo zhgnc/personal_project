@@ -29,6 +29,10 @@ void CommandRegistry::add_command(const std::string& command_name, const std::fu
         return;
     }
 
+    if (check_command_name_fits(command_name) == false) {
+        return;
+    }
+
     CommandRecord& record = command_records[command_record_count];
 
     record.owner_app      = declared_app_names[declared_app_count - 1];

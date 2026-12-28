@@ -13,6 +13,7 @@
 #include <string>
 
 #include "../data_logging/logger.hpp"
+#include "../sim_config.hpp"
 
 class CommandLog {
 public:
@@ -27,7 +28,7 @@ private:
     std::string group_path;
 
     // The datasets read these when record() is called
-    std::string command;
+    FixedText<SimConfig::max_command_name_length> command;
     uint64_t accept_count = 0;
     uint64_t reject_count = 0;
 

@@ -50,24 +50,8 @@ std::vector<T> read_hdf5_dataset(const std::string& hdf5_file_path, const std::s
 
     std::vector<T> data(total_elements);
 
-    if (total_elements == 0) {
-        return data;
-    }
-
     // Read entire dataset
-    if constexpr (std::is_same_v<T, std::string> == true) {
-        std::vector<char*> string_pointers(total_elements, nullptr); // HDF5 allocates each variable length string
-
-        dataset.read(string_pointers.data(), expected_type);
-
-        for (std::size_t i = 0; i < total_elements; i++) {
-            data[i] = string_pointers[i];
-        }
-
-        H5::DataSet::vlenReclaim(string_pointers.data(), expected_type, space);
-    } else {
-        dataset.read(data.data(), expected_type);
-    }
+    dataset.read(data.data(), expected_type);
 
     // The file is closed when it goes out of scope but explicitly closing the file make it easier to recall
     file.close();

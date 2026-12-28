@@ -53,6 +53,7 @@ private:
     void throw_if_command_storage_full(const std::string& command_name) const;
     bool check_command_name_is_valid(const std::string& command_name);
     bool check_command_name_is_unique(const std::string& command_name);
+    bool check_command_name_fits(const std::string& command_name);
 
     // Sending checks
     std::size_t find_command_index(const std::string& full_name) const; // Command count when not found

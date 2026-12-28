@@ -3,6 +3,7 @@
 
 #include "../../sim_framework/data_logging/dataset_overrides.hpp"
 #include "../../sim_framework/data_logging/hdf5_mutex.hpp"
+#include "../../sim_framework/data_logging/logger_config.hpp"
 #include <H5Cpp.h>
 #include "../../math//math.hpp"
 
@@ -48,12 +49,12 @@ const void* DataTraits<rot_vec<T>>::data_ptr(const rot_vec<T>* rot_vec) { return
 
 
 // Implementation of DatasetOverrides class methods
-template<typename T, std::size_t buffer_length>
-DatasetOverrides<T, buffer_length>::DatasetOverrides(const std::string& name,
-                                                     const std::string& full_group_path,
-                                                     std::shared_ptr<const T> data_pointer,
-                                                     std::shared_ptr<H5::H5File> file,
-                                                     const double record_rate_hz)
+template<typename T, std::size_t buffer_length, bool buffer_can_grow>
+DatasetOverrides<T, buffer_length, buffer_can_grow>::DatasetOverrides(const std::string& name,
+                                                                      const std::string& full_group_path,
+                                                                      std::shared_ptr<const T> data_pointer,
+                                                                      std::shared_ptr<H5::H5File> file,
+                                                                      const double record_rate_hz)
 {
     dataset_name    = name;
     group_path      = full_group_path;
@@ -64,10 +65,14 @@ DatasetOverrides<T, buffer_length>::DatasetOverrides(const std::string& name,
     hdf5_data_type  = HDF5Type<T>::get();
     data_ptr        = data_pointer;
     group           = hdf5_file_ptr->openGroup(group_path);
+
+    if constexpr (buffer_can_grow == true) {
+        data_buffer.resize(buffer_length);
+    }
 }
 
-template<typename T, std::size_t buffer_length>
-void DatasetOverrides<T, buffer_length>::create_dataset() {
+template<typename T, std::size_t buffer_length, bool buffer_can_grow>
+void DatasetOverrides<T, buffer_length, buffer_can_grow>::create_dataset() {
         constexpr std::size_t num_dims = DataTraits<T>::num_dimensions;
         std::array<hsize_t, num_dims> shape = DataTraits<T>::dimension_sizes();
 
@@ -79,7 +84,7 @@ void DatasetOverrides<T, buffer_length>::create_dataset() {
 
         expanded_size[0]  = 0;             
         max_dimensions[0] = H5S_UNLIMITED; 
-        chunk_size[0]     = buffer_length;
+        chunk_size[0]     = LoggerConfig::dataset_buffer_length;
         
         for (std::size_t i = 0; i < num_dims; i++) {
             expanded_size[i+1]  = shape[i];
@@ -99,8 +104,8 @@ void DatasetOverrides<T, buffer_length>::create_dataset() {
         new_data_shape   = expanded_size;       
 }
 
-template<typename T, std::size_t buffer_length>
-void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& current_sim_time_usec) {
+template<typename T, std::size_t buffer_length, bool buffer_can_grow>
+void DatasetOverrides<T, buffer_length, buffer_can_grow>::log_if_needed(const uint64_t& current_sim_time_usec) {
     if (current_sim_time_usec % logging_dt_usec != 0) {
         return;
     }
@@ -108,20 +113,26 @@ void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& current_s
     log_value();
 }
 
-template<typename T, std::size_t buffer_length>
-void DatasetOverrides<T, buffer_length>::log_value() {
+template<typename T, std::size_t buffer_length, bool buffer_can_grow>
+void DatasetOverrides<T, buffer_length, buffer_can_grow>::log_value() {
+    if constexpr (buffer_can_grow == true) {
+        if (buffer_index == data_buffer.size()) {
+            data_buffer.resize(2 * data_buffer.size());
+        }
+    }
+
     data_buffer[buffer_index] = *data_ptr;
     buffer_index += 1;
     
-    if (buffer_index < buffer_length) {
+    if (buffer_can_grow == true || buffer_index < buffer_length) {
         return;
     }
 
     flush_buffer();
 }
 
-template<typename T, std::size_t buffer_length>
-void DatasetOverrides<T, buffer_length>::flush_buffer() {
+template<typename T, std::size_t buffer_length, bool buffer_can_grow>
+void DatasetOverrides<T, buffer_length, buffer_can_grow>::flush_buffer() {
     // Locked because this is the one dataset function that calls into the non-thread-safe
     // HDF5 API from the (unlocked) step loop, via log_if_needed() when the buffer fills.
     // The constructor and create_dataset() also touch HDF5 but rely on their only caller,
@@ -147,17 +158,7 @@ void DatasetOverrides<T, buffer_length>::flush_buffer() {
     
     memory_space.setExtentSimple(count.size(), count.data());
     
-    if constexpr (std::is_same_v<T, std::string> == true) {
-        std::array<const char*, buffer_length> string_pointers; // HDF5 reads variable length strings through char pointers
-
-        for (std::size_t i = 0; i < buffer_index; i++) {
-            string_pointers[i] = data_buffer[i].c_str();
-        }
-
-        dataset.write(string_pointers.data(), hdf5_data_type, memory_space, file_space);
-    } else {
-        dataset.write(data_buffer.data(), hdf5_data_type, memory_space, file_space);
-    }
+    dataset.write(data_buffer.data(), hdf5_data_type, memory_space, file_space);
 
     old_dataset_size[0] = new_dataset_size[0];
     buffer_index = 0;

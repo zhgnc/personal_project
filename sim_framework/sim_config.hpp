@@ -26,6 +26,7 @@ struct SimConfig {
     static constexpr std::size_t max_wiring_report_number  = 64;  // Stored errors per report
 
     static constexpr std::size_t max_command_number            = 128; // Defined commands per run, all apps
+    static constexpr std::size_t max_command_name_length       = 64;  // Characters in 'app_name.command_name', plus 1
     static constexpr std::size_t max_command_argument_number   = 8;   // Arguments of one command
     static constexpr std::size_t max_command_argument_elements = 64;  // Elements in one argument (e.g. an 8x8 matrix)
 

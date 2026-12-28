@@ -26,6 +26,14 @@ static std::string test_folder(const std::string& name) {
     return dir;
 }
 
+static std::vector<std::string> read_command_names(const std::string& file_path, const std::string& dataset_path) {
+    std::vector<std::string> names;
+    for (const FixedText<SimConfig::max_command_name_length>& name : read_hdf5_dataset<FixedText<SimConfig::max_command_name_length>>(file_path, dataset_path)) {
+        names.push_back(name.str());
+    }
+    return names;
+}
+
 // ---- What a script would send ----
 
 static CommandValue number(double value) {
@@ -376,6 +384,44 @@ TEST(Commands, BadDefinitionsAreAllReported) {
     EXPECT_EQ(registry->command_count(), 1u);
 }
 
+class LongNameApp : public CommandOnlyApp {
+public:
+    using CommandOnlyApp::CommandOnlyApp;
+    std::size_t name_length = 0;
+    void declare_commands(CommandDeclarations& cmd) override { cmd.def(std::string(name_length, 'a'), [] { return true; }); }
+};
+
+// The longest allowed name also has to come back whole from the log
+TEST(Commands, FullNamesMustFitInTheLog) {
+    std::string file_path          = test_folder("long_names") + "/log.hdf5";
+    double sim_time_sec            = 0.0;
+    std::size_t longest_name       = SimConfig::max_command_name_length - 1 - std::string("app.").size();
+    std::string longest_full_name  = "app." + std::string(longest_name, 'a');
+
+    LongNameApp fits("app", 1, "");
+    fits.name_length = longest_name;
+    std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
+    add_app(*registry, fits);
+    EXPECT_NO_THROW(registry->throw_if_errors());
+
+    {
+        Logger logger(file_path);
+        CommandLog command_log(logger, sim_time_sec);
+        registry->attach_log(command_log);
+        EXPECT_TRUE(registry->send_command(longest_full_name, args()));
+    }
+    EXPECT_EQ(read_command_names(file_path, "/cmds/command"), std::vector<std::string>({longest_full_name}));
+
+    LongNameApp too_long("app", 1, "");
+    too_long.name_length = longest_name + 1;
+    std::unique_ptr<CommandRegistry> long_registry = std::make_unique<CommandRegistry>();
+    add_app(*long_registry, too_long);
+
+    std::string message;
+    try { long_registry->throw_if_errors(); } catch (const IoWiringError& error) { message = error.what(); }
+    EXPECT_TRUE(contains(message, "SimConfig::max_command_name_length (64)")) << message;
+}
+
 TEST(Commands, TooManyCommandsNamesTheLimit) {
     std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
     TooManyCommandsApp app("app", 1, "");
@@ -431,17 +477,17 @@ TEST(Commands, LogsEveryCommandInOrder) {
     }
 
     EXPECT_EQ(read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec"), std::vector<double>({0.2, 0.2, 0.2, 10.0, 10.0}));
-    EXPECT_EQ(read_hdf5_dataset<std::string>(file_path, "/cmds/command"),
+    EXPECT_EQ(read_command_names(file_path, "/cmds/command"),
               std::vector<std::string>({"gyro.set_noise", "gyro.set_noise", "gyro.set_noise", "gyro.reset", "app.set_mixed"}));
     EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/accept_count"), std::vector<uint64_t>({1, 1, 1, 2, 3}));
     EXPECT_EQ(read_hdf5_dataset<uint64_t>(file_path, "/cmds/reject_count"), std::vector<uint64_t>({0, 1, 2, 2, 2}));
 }
 
-// The datasets write in blocks of dataset_buffer_length rows
-TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
+// Sends enough for the buffer to grow several times
+TEST(Commands, LogKeepsEveryRowAsTheBufferGrows) {
     std::string file_path = test_folder("long_log") + "/log.hdf5";
     double sim_time_sec   = 0.0;
-    std::size_t sent      = 2 * LoggerConfig::dataset_buffer_length + 7;
+    std::size_t sent      = 20 * LoggerConfig::event_buffer_start_length + 7;
 
     {
         Logger logger(file_path);
@@ -454,7 +500,7 @@ TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
     }
 
     std::vector<double> times         = read_hdf5_dataset<double>(file_path, "/cmds/sim_time_sec");
-    std::vector<std::string> commands = read_hdf5_dataset<std::string>(file_path, "/cmds/command");
+    std::vector<std::string> commands = read_command_names(file_path, "/cmds/command");
     std::vector<uint64_t> accepts     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/accept_count");
     std::vector<uint64_t> rejects     = read_hdf5_dataset<uint64_t>(file_path, "/cmds/reject_count");
 
@@ -553,7 +599,7 @@ TEST(Commands, SimWithCommandsHasALogInEveryRun) {
     EXPECT_TRUE(contains(result.console, "    gyro_y.set_noise(double)\n")) << result.console;
 
     for (const char* file_name : {"/commands_RUN_00001.hdf5", "/commands_RUN_00002.hdf5"}) {
-        EXPECT_EQ(read_hdf5_dataset<std::string>(result.output_dir + file_name, "/cmds/command").size(), 0u);
+        EXPECT_EQ(read_command_names(result.output_dir + file_name, "/cmds/command").size(), 0u);
         EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.output_dir + file_name, "/cmds/accept_count").size(), 0u);
     }
 }
