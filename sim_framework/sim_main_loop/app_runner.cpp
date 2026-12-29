@@ -29,7 +29,7 @@ void AppRunner::check_rates(const AppTlmSettings& tlm_settings) const {
     if (sim_steps_per_log % sim_steps_per_app_step != 0) {
         std::ostringstream message;
         message << app->name() << ": tlm_rate_hz of " << tlm_settings.rate_hz << " Hz would log every " << sim_steps_per_log
-                << " sim steps, but the app steps every " << sim_steps_per_app_step << ". Write the rates with more decimal places";
+                << " sim steps, but the app steps every " << sim_steps_per_app_step;
         throw std::logic_error(message.str());
     }
 }

@@ -125,8 +125,7 @@ TEST(SimClock, RatesThatDoNotFitAreRejected) {
 
 // 0.027778 Hz is once every 36 seconds, rounded. At 2000 Hz it would log a step early and miss the app's newest value
 TEST(SimClock, TelemetryNeverLogsBetweenAppSteps) {
-    EXPECT_EQ(run_sim({2000, 1, 0.027778}).error, "app: tlm_rate_hz of 0.027778 Hz would log every 71999 sim steps, but the app steps every 2000. "
-                                                  "Write the rates with more decimal places");
+    EXPECT_EQ(run_sim({2000, 1, 0.027778}).error, "app: tlm_rate_hz of 0.027778 Hz would log every 71999 sim steps, but the app steps every 2000");
 
     for (const Rates& rates : std::vector<Rates>{{2000, 1, 0.0277778}, {1000, 1, 0.027778}}) {
         SimResult result = run_sim(rates);
