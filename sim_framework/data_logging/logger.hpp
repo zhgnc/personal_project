@@ -44,7 +44,7 @@ public:
 
 private: 
     template<typename T>
-    std::unique_ptr<DatasetBase> create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, uint64_t sim_steps_per_row);
+    std::unique_ptr<DatasetBase> create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, uint64_t sim_steps_per_log);
 
     void create_file(const std::string& full_file_path);
     void open_file(); 

@@ -53,11 +53,11 @@ DatasetOverrides<T, buffer_length>::DatasetOverrides(const std::string& name,
                                                      const std::string& full_group_path,
                                                      std::shared_ptr<const T> data_pointer,
                                                      std::shared_ptr<H5::H5File> file,
-                                                     uint64_t steps_per_row)
+                                                     uint64_t steps_per_log)
 {
     dataset_name      = name;
     group_path        = full_group_path;
-    sim_steps_per_row = steps_per_row;
+    sim_steps_per_log = steps_per_log;
     buffer_index      = 0;
     hdf5_file_ptr     = file;
     hdf5_data_type    = HDF5Type<T>::get();
@@ -100,7 +100,7 @@ void DatasetOverrides<T, buffer_length>::create_dataset() {
 
 template<typename T, std::size_t buffer_length>
 void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& sim_step_count) {
-    if (sim_step_count % sim_steps_per_row != 0) {
+    if (sim_step_count % sim_steps_per_log != 0) {
         return;
     }
 

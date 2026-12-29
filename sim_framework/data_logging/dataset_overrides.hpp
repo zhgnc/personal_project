@@ -55,7 +55,7 @@ public:
                      const std::string& full_group_path,
                      std::shared_ptr<const T> data_pointer,
                      std::shared_ptr<H5::H5File> file,
-                     uint64_t steps_per_row);
+                     uint64_t steps_per_log);
 
     void create_dataset();
     void log_if_needed(const uint64_t& sim_step_count) override;

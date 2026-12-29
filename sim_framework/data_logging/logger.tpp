@@ -18,9 +18,9 @@ void Logger::add_dataset(const std::string& dataset_name,
         );
     }
 
-    uint64_t sim_steps_per_row = static_cast<uint64_t>(std::llround(sim_rate_hz / record_rate_hz));
+    uint64_t sim_steps_per_log = static_cast<uint64_t>(std::llround(sim_rate_hz / record_rate_hz));
 
-    datasets[dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, sim_steps_per_row);
+    datasets[dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, sim_steps_per_log);
     dataset_count = dataset_count + 1;
 
     std::string full_path_to_dataset = full_group_path + "/" + dataset_name;
@@ -38,21 +38,21 @@ void Logger::add_event_dataset(const std::string& dataset_name, const std::strin
         );
     }
 
-    constexpr uint64_t unused_steps_per_row = 1; // Only log_data() uses it
+    constexpr uint64_t unused_steps_per_log = 1; // Only log_data() uses it
 
-    event_datasets[event_dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, unused_steps_per_row);
+    event_datasets[event_dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, unused_steps_per_log);
     event_dataset_count = event_dataset_count + 1;
 }
 
 template<typename T>
-std::unique_ptr<DatasetBase> Logger::create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, uint64_t sim_steps_per_row) {
+std::unique_ptr<DatasetBase> Logger::create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, uint64_t sim_steps_per_log) {
     verify_group_exists(full_group_path);
 
     // [](const T*) {} ensures shared_ptr does not delete the referenced object
     std::shared_ptr<const T> data_pointer = std::shared_ptr<const T>(&data_reference, [](const T*) {});
 
     std::unique_ptr<DatasetBase> dataset  = std::make_unique<DatasetOverrides<T, buffer_length_config>>(
-            dataset_name, full_group_path, data_pointer, hdf5_file_ptr, sim_steps_per_row);
+            dataset_name, full_group_path, data_pointer, hdf5_file_ptr, sim_steps_per_log);
 
     dataset->create_dataset();
 

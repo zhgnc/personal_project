@@ -18,7 +18,7 @@ public:
     std::string dataset_name;
     std::string group_path;
 
-    uint64_t sim_steps_per_row;
+    uint64_t sim_steps_per_log;
 
     std::shared_ptr<H5::H5File> hdf5_file_ptr;
 

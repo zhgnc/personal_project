@@ -105,12 +105,12 @@ TEST(SimClock, SlowerAppsAndTelemetryLandOnTheirSteps) {
         ASSERT_EQ(result.error, "") << rates.sim_hz << " / " << rates.app_hz << " / " << rates.tlm_hz;
 
         std::vector<double> times = read_hdf5_dataset<double>(result.file, "/app/step_time_sec");
-        double sim_steps_per_row  = std::round(rates.sim_hz / rates.tlm_hz);
+        double sim_steps_per_log  = std::round(rates.sim_hz / rates.tlm_hz);
 
-        ASSERT_EQ(times.size(), static_cast<std::size_t>(2.0 * rates.sim_hz / sim_steps_per_row) + 1) << rates.sim_hz << " / " << rates.app_hz;
+        ASSERT_EQ(times.size(), static_cast<std::size_t>(2.0 * rates.sim_hz / sim_steps_per_log) + 1) << rates.sim_hz << " / " << rates.app_hz;
 
         for (std::size_t i = 0; i < times.size(); i++) {
-            ASSERT_DOUBLE_EQ(times[i], 0.1 + static_cast<double>(i) * sim_steps_per_row / rates.sim_hz) << rates.sim_hz << " / " << rates.app_hz;
+            ASSERT_DOUBLE_EQ(times[i], 0.1 + static_cast<double>(i) * sim_steps_per_log / rates.sim_hz) << rates.sim_hz << " / " << rates.app_hz;
         }
     }
 }
