@@ -71,7 +71,7 @@ void LuaScriptRun::start_from_the_top() {
 }
 
 std::string LuaScriptRun::step(SimControl& app_sim_ctrl) {
-    if (script_has_ended == true || now_usec() < wake_time_usec) {
+    if (script_has_ended == true || is_due(wake_time_usec) == false) {
         return "";
     }
 
@@ -132,7 +132,7 @@ int LuaScriptRun::cmd_sim_time(lua_State* L) {
 
     int64_t send_time_usec = std::llround(take_seconds(L) * 1e6);
 
-    if (send_time_usec <= run_of(L).now_usec()) {
+    if (run_of(L).is_due(send_time_usec) == true) {
         return send(L);
     }
 
@@ -428,4 +428,9 @@ void LuaScriptRun::request_stop(const char* type_name, const char* reason_name, 
 
 int64_t LuaScriptRun::now_usec() const {
     return std::llround(*sim_time_sec * 1e6);
+}
+
+// Every time is rounded to a whole microsecond, so two that should be equal can be 1 apart, e.g. at 60 Hz
+bool LuaScriptRun::is_due(int64_t time_usec) const {
+    return time_usec <= now_usec() + 1;
 }

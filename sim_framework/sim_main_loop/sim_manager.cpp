@@ -168,7 +168,7 @@ void SimManager::load_app_config_files() {
 
         add_app_connections(app_connections, disabled_app_report);
 
-        AppRunner(app, app_prototypes[i].tlm.execution_rate_hz).check_config();
+        AppRunner(app, app_prototypes[i].tlm.execution_rate_hz, sim_rate_hz).check_config();
     }
 
     disabled_app_report.throw_if_errors("[APP MANIFEST] Connections to disabled apps:");
@@ -222,7 +222,7 @@ void SimManager::validate_rates() {
     for (std::size_t i = 0; i < app_count; i++) {
         const SimAppPrototype& app = app_prototypes[i];
 
-        AppRunner(*app.prototype, app.tlm.execution_rate_hz).check_rates(sim_rate_hz, app.tlm);
+        AppRunner(*app.prototype, app.tlm.execution_rate_hz, sim_rate_hz).check_rates(app.tlm);
     }
 }
 

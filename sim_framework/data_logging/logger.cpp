@@ -1,9 +1,10 @@
 #include "../../sim_framework/data_logging/logger.hpp"
 
-Logger::Logger(const std::string& path_to_file) {
+Logger::Logger(const std::string& path_to_file, double simulation_rate_hz) {
     std::lock_guard<std::recursive_mutex> lock(hdf5_mutex);
     
-    file_path = path_to_file;
+    sim_rate_hz = simulation_rate_hz;
+    file_path   = path_to_file;
     create_file(file_path);
 }
 
@@ -115,9 +116,9 @@ void Logger::add_group(const std::string& path_to_group) {
 // RAM buffers, which no other thread touches, so taking the global hdf5_mutex here
 // would stall every sim thread's step loop whenever one thread is doing file I/O.
 // When a buffer fills, flush_buffer() takes the lock itself for the actual HDF5 write.
-void Logger::log_data(const uint64_t &sim_time_usec) {
+void Logger::log_data(const uint64_t &sim_step_count) {
     for (std::size_t i = 0; i < dataset_count; i++) {
-        datasets[i]->log_if_needed(sim_time_usec);
+        datasets[i]->log_if_needed(sim_step_count);
     }
 }
 

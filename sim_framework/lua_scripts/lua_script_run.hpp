@@ -68,6 +68,7 @@ private:
     static void push_number(lua_State* L, const PortRecord& port, std::size_t row, std::size_t column);
     void request_stop(const char* type_name, const char* reason_name, const char* stop_message); // `message` says what went wrong, or is empty
     int64_t now_usec() const;
+    bool is_due(int64_t time_usec) const;
 
     static constexpr int instructions_per_check = 10'000;
 

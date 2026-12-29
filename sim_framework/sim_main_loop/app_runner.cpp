@@ -1,19 +1,19 @@
 #include "app_runner.hpp"
 
+#include <cmath>
 #include <sstream>
 #include <stdexcept>
 
-AppRunner::AppRunner(AppBase& app_to_run, double execution_rate_hz) {
-    app         = &app_to_run;
-    app_rate_hz = execution_rate_hz;
-    app_dt_sec  = 1.0 / execution_rate_hz;
-    app_dt_usec = static_cast<uint64_t>(sec2usec * app_dt_sec);
+AppRunner::AppRunner(AppBase& app_to_run, double execution_rate_hz, double simulation_rate_hz) {
+    app                    = &app_to_run;
+    app_rate_hz            = execution_rate_hz;
+    app_dt_sec             = 1.0 / execution_rate_hz;
+    sim_rate_hz            = simulation_rate_hz;
+    sim_steps_per_app_step = static_cast<uint64_t>(std::llround(sim_rate_hz / app_rate_hz));
 }
 
-void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const {
-    uint64_t sim_dt_usec = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
-
-    throw_if_rate_does_not_fit("execution_rate_hz", app_rate_hz, app_dt_usec, "the sim rate", sim_rate_hz, sim_dt_usec);
+void AppRunner::check_rates(const AppTlmSettings& tlm_settings) const {
+    throw_if_rate_does_not_fit("execution_rate_hz", app_rate_hz, "the sim rate", sim_rate_hz);
 
     bool recording_is_off = tlm_settings.level == AppTlmLevel::Off;
 
@@ -21,9 +21,17 @@ void AppRunner::check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settin
         return;
     }
 
-    uint64_t tlm_dt_usec = static_cast<uint64_t>(sec2usec / tlm_settings.rate_hz);
+    throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, "its execution_rate_hz", app_rate_hz);
 
-    throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, tlm_dt_usec, "its execution_rate_hz", app_rate_hz, app_dt_usec);
+    // A rate rounded to a few decimals can pass both checks and still log just before the app steps
+    uint64_t sim_steps_per_log = static_cast<uint64_t>(std::llround(sim_rate_hz / tlm_settings.rate_hz));
+
+    if (sim_steps_per_log % sim_steps_per_app_step != 0) {
+        std::ostringstream message;
+        message << app->name() << ": tlm_rate_hz of " << tlm_settings.rate_hz << " Hz would log every " << sim_steps_per_log
+                << " sim steps, but the app steps every " << sim_steps_per_app_step;
+        throw std::logic_error(message.str());
+    }
 }
 
 // Runs configure_model() on the prototype before the threads start, so every config
@@ -83,16 +91,21 @@ void AppRunner::initialize_app() {
 }
 
 // Function to check that the dependent rate is less than or equal to the driving rate 
-// and if it is slower its period must land on the driving rates steps
+// and if it is slower it must land on the driving rates steps
 void AppRunner::throw_if_rate_does_not_fit(const std::string& dependent_label,
                                            double dependent_rate_hz,
-                                           uint64_t dependent_dt_usec,
                                            const std::string& driving_label,
-                                           double driving_rate_hz,
-                                           uint64_t driving_dt_usec) const {
+                                           double driving_rate_hz) const {
 
-    bool dependent_is_faster_than_driving  = dependent_dt_usec < driving_dt_usec;
-    bool period_is_not_whole_driving_steps = dependent_dt_usec % driving_dt_usec != 0;
+    double driving_steps = driving_rate_hz / dependent_rate_hz;
+    double whole_steps   = std::round(driving_steps);
+
+    // A thousandth of a step lets a rate be written as 33.3333 Hz
+    if (whole_steps >= 1.0 && std::abs(driving_steps - whole_steps) < 0.001) {
+        return;
+    }
+
+    bool dependent_is_faster_than_driving = driving_steps < 1.0;
 
     std::ostringstream message;
     message << app->name() << ": " << dependent_label << " of " << dependent_rate_hz << " Hz ";
@@ -102,12 +115,9 @@ void AppRunner::throw_if_rate_does_not_fit(const std::string& dependent_label,
         throw std::logic_error(message.str());
     }
 
-    if (period_is_not_whole_driving_steps == true) {
-        message << "(period " << dependent_dt_usec << " usec) does not fit " << driving_label << " of "
-                << driving_rate_hz << " Hz (period " << driving_dt_usec << " usec). The period must be a whole "
-                << "multiple of " << driving_dt_usec << " usec";
-        throw std::logic_error(message.str());
-    }
+    message << "does not fit " << driving_label << " of " << driving_rate_hz << " Hz, because "
+            << driving_rate_hz << " / " << dependent_rate_hz << " is not a whole number";
+    throw std::logic_error(message.str());
 }
 
 void AppRunner::attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& port) {
@@ -117,7 +127,7 @@ void AppRunner::attach_io(IoRegistry& registry, const AppIoInfo& plan, SimPort& 
 }
 
 void AppRunner::check_step(const uint64_t& sim_time_usec) {
-    bool time_to_step = sim_time_usec % app_dt_usec == 0;
+    bool time_to_step = sim_port->sim_step_count % sim_steps_per_app_step == 0;
 
     if (time_to_step == false) {
         return;

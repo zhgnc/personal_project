@@ -1,6 +1,8 @@
 #include "logger.hpp"
 #include "cpp_to_hdf5_type_mapping.hpp"
 
+#include <cmath>
+
 template<typename T>
 void Logger::add_dataset(const std::string& dataset_name,
                          const std::string& full_group_path,
@@ -16,7 +18,9 @@ void Logger::add_dataset(const std::string& dataset_name,
         );
     }
 
-    datasets[dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, record_rate_hz);
+    uint64_t sim_steps_per_log = static_cast<uint64_t>(std::llround(sim_rate_hz / record_rate_hz));
+
+    datasets[dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, sim_steps_per_log);
     dataset_count = dataset_count + 1;
 
     std::string full_path_to_dataset = full_group_path + "/" + dataset_name;
@@ -34,21 +38,21 @@ void Logger::add_event_dataset(const std::string& dataset_name, const std::strin
         );
     }
 
-    constexpr double unused_rate_hz = 1.0; // Only log_data() uses a dataset's rate
+    constexpr uint64_t unused_steps_per_log = 1; // Only log_data() uses it
 
-    event_datasets[event_dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, unused_rate_hz);
+    event_datasets[event_dataset_count] = create_dataset(dataset_name, full_group_path, data_reference, unused_steps_per_log);
     event_dataset_count = event_dataset_count + 1;
 }
 
 template<typename T>
-std::unique_ptr<DatasetBase> Logger::create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, const double record_rate_hz) {
+std::unique_ptr<DatasetBase> Logger::create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, uint64_t sim_steps_per_log) {
     verify_group_exists(full_group_path);
 
     // [](const T*) {} ensures shared_ptr does not delete the referenced object
     std::shared_ptr<const T> data_pointer = std::shared_ptr<const T>(&data_reference, [](const T*) {});
 
     std::unique_ptr<DatasetBase> dataset  = std::make_unique<DatasetOverrides<T, buffer_length_config>>(
-            dataset_name, full_group_path, data_pointer, hdf5_file_ptr, record_rate_hz);
+            dataset_name, full_group_path, data_pointer, hdf5_file_ptr, sim_steps_per_log);
 
     dataset->create_dataset();
 

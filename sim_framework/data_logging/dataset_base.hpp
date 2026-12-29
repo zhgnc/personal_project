@@ -9,7 +9,7 @@
 class DatasetBase {
 public:
     virtual void create_dataset() = 0;
-    virtual void log_if_needed(const uint64_t &sim_time_usec) = 0;
+    virtual void log_if_needed(const uint64_t &sim_step_count) = 0;
     virtual void log_value() = 0;
     virtual void flush_buffer()  = 0;
     
@@ -18,9 +18,7 @@ public:
     std::string dataset_name;
     std::string group_path;
 
-    double logging_rate;
-    uint64_t logging_dt_usec;
-    double sec2usec = 1e6;
+    uint64_t sim_steps_per_log;
 
     std::shared_ptr<H5::H5File> hdf5_file_ptr;
 

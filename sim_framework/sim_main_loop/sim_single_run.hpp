@@ -69,7 +69,6 @@ private:
     double stop_time_sec;
     uint64_t stop_time_usec;
     double sim_rate_hz;
-    uint64_t sim_dt_usec;
 
     std::size_t run_number;
     std::size_t total_mc_runs;

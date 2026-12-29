@@ -13,9 +13,9 @@
 class AppRunner {
 public:
     AppRunner() = default; 
-    AppRunner(AppBase& app_to_run, double execution_rate_hz);
+    AppRunner(AppBase& app_to_run, double execution_rate_hz, double simulation_rate_hz);
 
-    void check_rates(double sim_rate_hz, const AppTlmSettings& tlm_settings) const;
+    void check_rates(const AppTlmSettings& tlm_settings) const;
     void check_config();
     void configure_app(uint64_t initial_seed, uint64_t run_number);
     void create_sim_control(const EndSimFunction& end_sim_func, Logger& logger);
@@ -29,22 +29,19 @@ private:
 
     void throw_if_rate_does_not_fit(const std::string& dependent_label,
                                     double dependent_rate_hz,
-                                    uint64_t dependent_dt_usec,
                                     const std::string& driving_label,
-                                    double driving_rate_hz,
-                                    uint64_t driving_dt_usec) const;
+                                    double driving_rate_hz) const;
 
-    AppBase* app             = nullptr;
-    double app_rate_hz       = 0.0;
-    double app_dt_sec        = 0.0;
-    uint64_t app_dt_usec     = 0;
-    IoRegistry* io_registry  = nullptr;
-    const AppIoInfo* io_plan = nullptr;
-    SimPort* sim_port        = nullptr;
-    uint64_t step_count      = 0;
+    AppBase* app                    = nullptr;
+    double app_rate_hz              = 0.0;
+    double app_dt_sec               = 0.0;
+    double sim_rate_hz              = 0.0;
+    uint64_t sim_steps_per_app_step = 0;
+    IoRegistry* io_registry         = nullptr;
+    const AppIoInfo* io_plan        = nullptr;
+    SimPort* sim_port               = nullptr;
+    uint64_t step_count             = 0;
     SimControl sim_ctrl;
-
-    static constexpr double sec2usec = 1e6;
 };
 
 #endif
