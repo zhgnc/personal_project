@@ -34,6 +34,7 @@ private:
     void setup();
     void setup_io();
     void setup_commands();
+    void setup_lua_scripts();
     void step();
     void teardown();
     SimRunStats create_run_stats();
@@ -44,7 +45,7 @@ private:
     void log_run_meta_data();
 
     // Config data
-    std::array<std::unique_ptr<SimAppBase>, SimConfig::max_app_number> apps;
+    std::array<std::unique_ptr<AppBase>, SimConfig::max_app_number> apps;
     std::array<AppRunner, SimConfig::max_app_number> app_runners;
     std::size_t app_count;
 
@@ -68,7 +69,6 @@ private:
     double stop_time_sec;
     uint64_t stop_time_usec;
     double sim_rate_hz;
-    uint64_t sim_dt_usec;
 
     std::size_t run_number;
     std::size_t total_mc_runs;

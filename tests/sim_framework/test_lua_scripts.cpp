@@ -3,6 +3,7 @@
 
 #include "sim_framework/sim_includes.hpp"
 #include "sim_framework/data_logging/read_hdf5_data.hpp"
+#include "sim_framework/lua_scripts/lua_script.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -78,40 +79,46 @@ struct SimResult {
 };
 
 // Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file, except in a subfolder or named '_helper'.
-// Scripts step before the sensors unless their name starts with 'late'. The sim runs from 0 to 2 seconds at 5 Hz
-static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1) {
+// Scripts step before the sensors unless their name starts with 'late'. A script without a return gets return 'done'.
+// The sim starts at 0 seconds
+static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1,
+                         double script_rate_hz = 5.0, double sim_rate_hz = 5.0, double stop_time_sec = 2.0) {
     SimResult result;
     result.folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/" + name;
     std::filesystem::remove_all(result.folder);
     std::filesystem::create_directories(result.folder + "/out");
 
-    std::string settings = "class: SensorApp, enabled: true, execution_rate_hz: 5.0, tlm_rate_hz: 5.0, config_file: sensor.yaml";
+    std::string settings = std::format("class: SensorApp, enabled: true, execution_rate_hz: {0}, tlm_rate_hz: {0}, config_file: sensor.yaml", sim_rate_hz);
     std::string manifest = "apps:\n  - { name: gyro, priority: 101, tlm_level: debug, " + settings + " }\n"
                            "  - { name: imu, priority: 102, tlm_level: required, " + settings + " }\n";
     int priority = 1;
 
     for (const std::pair<const std::string, std::string>& script : scripts) {
         std::string path = result.folder + "/" + script.first;
+        std::string text = script.second;
+        bool is_helper   = contains(script.first, "/") == true || contains(script.first, "_helper") == true;
+        if (is_helper == false && contains(text, "\nreturn '") == false) { text += "return 'done'\n"; }
+
         std::filesystem::create_directories(std::filesystem::path(path).parent_path());
 
         if (script.second != "no file") {
-            std::ofstream(path, std::ios::binary) << script.second;
+            std::ofstream(path, std::ios::binary) << text;
         }
 
-        if (contains(script.first, "/") == true || contains(script.first, "_helper") == true) { continue; }
+        if (is_helper == true) { continue; }
 
         int script_priority = priority;
         if (script.first.starts_with("late") == true) { script_priority = priority + 200; }
 
         manifest += "  - { name: " + script.first.substr(0, script.first.find('.')) + ", class: LuaScriptApp, enabled: true, priority: " +
-                    std::to_string(script_priority) + ", execution_rate_hz: 5.0 }\n";
+                    std::to_string(script_priority) + std::format(", execution_rate_hz: {} }}\n", script_rate_hz);
         priority++;
     }
 
     std::ofstream(result.folder + "/sensor.yaml") << "input_mapping: []\napp_config: {}\n";
     std::ofstream(result.folder + "/manifest.yaml") << manifest;
     std::ofstream(result.folder + "/sim.yaml") <<
-        "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\nsimulation_rate_hz: 5.0\n"
+        "sim_start_time_sec: 0.0\nsim_stop_time_sec: " << stop_time_sec << "\nsimulation_rate_hz: " << sim_rate_hz << "\n"
         "number_of_monte_carlo_runs: " << runs << "\nnumber_of_threads: 3\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
         "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
@@ -178,6 +185,32 @@ TEST(LuaScripts, WaitStartsWhenTheScriptGetsThere) {
     EXPECT_EQ(sent_commands(result.file()), std::vector<std::string>({"0 gyro.reset", "1 imu.reset"}));
 }
 
+TEST(LuaScripts, TimesEndOnTheRightStepAtEveryRate) {
+    std::vector<std::pair<double, double>> script_and_sim_rates = {{3, 3}, {7, 7}, {11, 11}, {60, 60}, {3, 21}, {7, 21}, {11, 33}, {11, 77}, {20, 60}};
+
+    for (const std::pair<double, double>& rates : script_and_sim_rates) {
+        std::string start = std::format("rate = {}\n", rates.first) +
+            "function check(step) assert(get_tlm('sim.app_step_count') == step, 'step ' .. get_tlm('sim.app_step_count') .. ', not ' .. step) end\n";
+
+        SimResult result = run_sim("rates", {
+            {"steps.lua", start +
+                "for i = 1, 3 do wait(1 / rate) check(i) end\n"
+                "wait(2 / rate) check(5)\n"
+                "wait(0.9 / rate) check(6)\n"
+                "wait(1.1 / rate) check(8)\n"
+                "for i = 9, 600 * rate do wait(1 / rate) check(i) end\n"
+                "cmd('gyro.reset')\n"},
+            {"times.lua", start +
+                "for i = 0, 3 do cmd_sim_time(i / rate, 'gyro.reset') check(i) end\n"
+                "cmd_sim_time(4.1 / rate, 'gyro.reset') check(5)\n"
+                "for i = 100, 600, 100 do cmd_sim_time(i, 'gyro.reset') check(i * rate) end\n"},
+            {"whole_run.lua", start + "wait(600) check(600 * rate) cmd('gyro.reset')\n"}}, 1, rates.first, rates.second, 600.0);
+
+        EXPECT_EQ(result.error, "") << rates.first << " Hz\n" << result.console;
+        EXPECT_EQ(sent_commands(result.file()).size(), 13u) << rates.first << " Hz";
+    }
+}
+
 TEST(LuaScripts, EveryArgumentTypeArrives) {
     SimResult result = run_sim("types", {{"script.lua",
         "local x = 1\n"
@@ -207,6 +240,29 @@ TEST(LuaScripts, ScriptReactsToARejectedCommand) {
     EXPECT_EQ(sent_commands(result.file()), std::vector<std::string>({"0 gyro.set_noise", "0 gyro.reset", "0.2 gyro.set_noise",
                                                                       "0.2 imu.reset", "0.2 gyro.fail"}));
     EXPECT_EQ(read_hdf5_dataset<uint64_t>(result.file(), "/cmds/cmd_reject_count").back(), 1u);
+}
+
+TEST(LuaScripts, RepeatStartsOverOnTheNextStep) {
+    SimResult result = run_sim("repeat", {
+        {"first.lua",  "wait(0.4)\ncmd('gyro.reset')\nreturn 'repeat'\n"},
+        {"second.lua", "count = (count or 0) + 1\ncmd('imu.reset')\nif count == 3 then return 'done' end\nreturn 'repeat'\n"}}, 2);
+
+    EXPECT_EQ(result.error, "") << result.console;
+
+    for (int run = 1; run <= 2; run++) {
+        EXPECT_EQ(sent_commands(result.file(run)), std::vector<std::string>({"0 imu.reset", "0.2 imu.reset", "0.4 gyro.reset", "0.4 imu.reset",
+                                                                             "1 gyro.reset", "1.6 gyro.reset"}));
+    }
+}
+
+TEST(LuaScripts, AWaitThatFailsDoesNotDelayTheScript) {
+    SimResult result = run_sim("failed_wait", {{"script.lua",
+        "local worked, message = pcall(table.sort, {1, 2}, function() wait(1) end)\n"
+        "assert(not worked and message:find('cannot wait inside a function that Lua calls'), message)\n"
+        "cmd('gyro.reset')\nreturn 'repeat'\n"}});
+
+    EXPECT_EQ(result.error, "") << result.console;
+    EXPECT_EQ(sent_commands(result.file()).size(), 11u);
 }
 
 // ---- Telemetry ----
@@ -253,15 +309,13 @@ TEST(LuaScripts, MonitorsRunBesideCommandScripts) {
     SimResult result = run_sim("monitor", {
         {"commands.lua", "cmd_sim_time(0.4, 'gyro.set_noise', 3)\ncmd_sim_time(1.2, 'gyro.set_noise', 5)\n"},
         {"monitor.lua",
-            "local too_noisy = 0\n"
-            "while true do\n"
-            "    if get_tlm('gyro.noise') > 1 then\n"
-            "        too_noisy = too_noisy + 1\n"
-            "        cmd('gyro.reset')\n"
-            "        cmd('imu.set_count', too_noisy)\n"
-            "    end\n"
-            "    wait(0)\n"
-            "end\n"}}, 2);
+            "too_noisy = too_noisy or 0             -- not local, so it keeps its value\n"
+            "if get_tlm('gyro.noise') > 1 then\n"
+            "    too_noisy = too_noisy + 1\n"
+            "    cmd('gyro.reset')\n"
+            "    cmd('imu.set_count', too_noisy)\n"
+            "end\n"
+            "return 'repeat'\n"}}, 2);
 
     EXPECT_EQ(result.error, "") << result.console;
 
@@ -392,6 +446,11 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
         {"get_tlm(name)",                          "script.lua:2: The name must be written in quotes, as get_tlm(\"app_name.tlm_name\")"},
         {"local read = get_tlm",                   "script.lua:2: 'get_tlm' can only be called directly, as get_tlm("},
         {"local send = cmd",                       "script.lua:2: 'cmd' can only be called directly"},
+        {"end_sim()",                              "script.lua:2: The name must be written in quotes, as end_sim(\"type\", \"reason\", \"message\")"},
+        {"end_sim('NoStop')",                      "script.lua:2: end_sim() has no stop type 'NoStop' (choose from: AfterApp AfterCycle)"},
+        {"if false then end_sim('AfterCycle', 'Done') end", "script.lua:2: end_sim() has no stop reason 'Done' (choose from: ReachedConfiguredStopTime"},
+        {"end_sim('AfterCycle', name)",            "script.lua:2: The reason must be written in quotes, as end_sim("},
+        {"pcall(end_sim, 'AfterCycle')",           "script.lua:2: 'end_sim' can only be called directly"},
         {"function cmd() end",                     "script.lua:2: 'cmd' is already the name of a sim function"},
         {"print(cmd('gyro.reset'), cmd('a.b'))",   "script.lua:2: There is no command 'a.b'"},
         {"cmd('gyro.set_noise', cmd('c.d'))",      "script.lua:2: There is no command 'c.d'"},
@@ -426,7 +485,7 @@ TEST(LuaScripts, CheckOnlyLooksAtRealCommands) {
         "-- cmd('a.b')\n"
         "--[[ cmd('a.b')\n cmd('a.b') ]] --[==[ ]] cmd('a.b') ]==]\n"
         "local text = \"cmd('a.b') \\\" cmd('a.b')\" .. [[ cmd('a.b') ]] .. [=[ ]] cmd('a.b') ]=] .. 'it\\'s cmd'\n"
-        "local radio = { log = {} }\n"
+        "local radio = { cmd = 'a.b', log = {}, get_tlm = 5 }\n"
         "function radio.cmd(name) return name end\n"
         "function radio:cmd_sim_time(name) return name end\n"
         "radio.cmd('a.b') radio:cmd_sim_time('a.b')\n"
@@ -443,6 +502,43 @@ TEST(LuaScripts, CheckOnlyLooksAtRealCommands) {
     EXPECT_TRUE(contains(result.error, "script.lua:16: gyro.set_noise(double) takes 1 argument(s), got 2")) << result.error;
 }
 
+TEST(LuaScripts, LastLineSaysWhatHappensNext) {
+    std::string folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/endings";
+    std::string path   = folder + "/ending.lua";
+    std::string error  = ": The last line of a script must be return \"repeat\" (start over on the next step) or return \"done\"";
+
+    std::map<std::string, std::string> scripts = {
+        {"return \"done\"",                                  ""},
+        {"x = 1\nreturn 'repeat'  -- again\r\n\n-- the end\n", ""},
+        {"if x then return 'done' end\nreturn 'repeat'\n",   ""},
+        {"return 'done'\n--[[ a longer\ncomment ]]--\n",      ""},
+        {"",                                                 "ending.lua:1" + error},
+        {"x = 1\n\n",                                        "ending.lua:1" + error},
+        {"x = 1\nreturn\n",                                  "ending.lua:2" + error},
+        {"x = 1\nreturn 'again'\n",                          "ending.lua:2" + error},
+        {"if x then\nreturn 'done'\nend\n",                  "ending.lua:3" + error},
+        {"x = 1\n--[[\nreturn 'done'\n--]]\n",               "ending.lua:1" + error},
+        {"return 'done' .. ''\n",                            "ending.lua:1" + error},
+    };
+
+    std::unique_ptr<CommandRegistry> command_registry = std::make_unique<CommandRegistry>();
+    std::unique_ptr<IoRegistry> io_registry           = std::make_unique<IoRegistry>();
+    std::filesystem::create_directories(folder);
+
+    for (const std::pair<const std::string, std::string>& script : scripts) {
+        std::ofstream(path, std::ios::binary) << script.first;
+
+        ErrorReport report;
+        LuaScript(path).check(*command_registry, *io_registry, report);
+
+        std::string message;
+        try { report.throw_if_errors("Problems:"); } catch (const std::exception& exception) { message = exception.what(); }
+
+        EXPECT_EQ(message.empty(), script.second.empty()) << script.first << "\n" << message;
+        EXPECT_TRUE(contains(message, script.second)) << script.first << "\n" << message;
+    }
+}
+
 // ---- Problems while running ----
 
 TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
@@ -451,6 +547,7 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"local t = nil + 1",                     "script: script.lua:3: attempt to perform arithmetic on a nil value"},
         {"assert(false, 'plain')",                "script: script.lua:3: plain"},
         {"error({})",                             "script: error() was called with a table instead of a message"},
+        {"require('waiting_helper')",             "script: waiting_helper.lua:1: The script cannot wait inside a function that Lua calls"},
         {"cmd('gyro.set_noise', x / 0)",          "script.lua:3: [COMMANDS] gyro.set_noise(double): Argument 1 must be double, got inf"},
         {"cmd('gyro.set_noise', nothing)",        "script.lua:3: Argument 1 of 'gyro.set_noise' is a nil, not a number"},
         {"cmd('gyro.set_noise', (print))",        "script.lua:3: Argument 1 of 'gyro.set_noise' is a function, not a number"},
@@ -462,26 +559,88 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"cmd_sim_time(nothing, 'gyro.reset')",   "script.lua:3: bad argument #1 to 'cmd_sim_time' (number expected, got nil)"},
         {"_G['get_tlm']('gyro.nois')",            "script.lua:3: There is no telemetry point 'gyro.nois' (telemetry of 'gyro': noise, drawn, angle_deg"},
         {"if get_tlm('gyro.bias') > 1 then end",  "script.lua:3: attempt to compare number with table"},
+        {"if x == 1 then return end",             "script: script.lua: The script can only return \"repeat\" or \"done\""},
+        {"if x == 1 then return 'Done' end",      "script: script.lua: The script can only return \"repeat\" or \"done\""},
+        {"_G.cmd_sim_time(100)",                  "script.lua:3: bad argument #2 to 'cmd_sim_time' (string expected, got no value)"},
+        {"_G.cmd_sim_time('gyro.reset')",         "script.lua:3: bad argument #1 to 'cmd_sim_time' (number expected, got string)"},
         {"wait()",                                "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
         {"wait(-1)",                              "script.lua:3: wait() cannot wait -1.0 seconds"},
         {"wait(1, 'gyro.reset')",                 "script.lua:3: wait() only takes a number of seconds"},
+        {"_G.end_sim()",                          "script.lua:3: bad argument #1 to 'end_sim' (string expected, got no value)"},
+        {"_G.end_sim('NoStop')",                  "script.lua:3: end_sim() has no stop type 'NoStop' (choose from: AfterApp AfterCycle)"},
+        {"_G.end_sim('AfterCycle', 'Done')",      "script.lua:3: end_sim() has no stop reason 'Done' (choose from: ReachedConfiguredStopTime"},
         {"while true do end",                     "script.lua:3: The script ran 10000000 instructions without waiting"},
         {"coroutine.wrap(function() while true do end end)()", "The script ran 10000000 instructions without waiting"},
         {"while true do pcall(function() while true do end end) end", "The script ran 10000000 instructions without waiting"},
         {"coroutine.wrap(function() wait(1) end)()", "script.lua:3: A coroutine made by the script cannot wait"},
+        {"coroutine.wrap(function() cmd_sim_time(9, 'gyro.reset') end)()", "script.lua:3: A coroutine made by the script cannot wait"},
+        {"coroutine.resume(coroutine.create(function() while true do end end))", "The script ran 10000000 instructions without waiting"},
+        {"end_sim('AfterCycle', 'LuaScriptFailure', 'never settled')", "Lua Script Failure in script: never settled"},
+        {"end_sim('AfterCycle', 'LuaScriptFailure')", "Lua Script Failure in script: None Provided"},
+        {"setmetatable({}, {__gc = print})",      "script.lua:3: __gc is not available in scripts"},
+        {"setmetatable(1, {})",                   "script.lua:3: bad argument #1 to 'setmetatable' (table expected, got number)"},
+        {"xpcall(print, print)",                  "script.lua:3: attempt to call a nil value (global 'xpcall')"},
         {"os.exit()",                             "script.lua:3: attempt to index a nil value (global 'os')"},
         {"load('cmd(\"a.b\")')()",                "script.lua:3: attempt to call a nil value (global 'load')"},
         {"_G['cmd']('a.b')",                      "script.lua:3: There is no command 'a.b'"},
     };
 
     for (const std::pair<const std::string, std::string>& problem : problems) {
-        SimResult result = run_sim("problems", {{"script.lua", "local x = 1\ncmd_sim_time(0.4, 'gyro.set_noise', 1)\n" + problem.first + "\n"}});
+        SimResult result = run_sim("problems", {{"script.lua", "local x = 1\ncmd_sim_time(0.4, 'gyro.set_noise', 1)\n" + problem.first + "\n"},
+                                                {"waiting_helper.lua", "wait(1)"}});
 
         EXPECT_TRUE(contains(result.error, problem.second)) << problem.first << "\n" << result.error;
 
         EXPECT_TRUE(contains(result.error, "1 of 1 run(s) failed. First failure: Run #1 failed: Lua Script Failure in script: "))
             << problem.first << "\n" << result.error;
         EXPECT_EQ(sent_commands(result.file())[0], "0.4 gyro.set_noise") << problem.first;
+    }
+}
+
+static std::string read_sim_attribute(const std::string& file_path, const std::string& name) {
+    H5::H5File file(file_path, H5F_ACC_RDONLY);
+    H5::Attribute attribute = file.openGroup("/sim").openAttribute(name);
+    std::string text;
+    attribute.read(attribute.getStrType(), text);
+    return text;
+}
+
+TEST(LuaScripts, EndSimStopsTheRunWithoutFailingIt) {
+    SimResult result = run_sim("end_sim", {
+        {"script.lua", "while get_tlm('gyro.angle_deg') < 20 do wait(0) end\n"
+                       "end_sim('AfterCycle', 'ReachedEndObjective', 'angle reached')\n"
+                       "end_sim('AfterApp', 'HardwareFailure', 'too late')    -- the first one counts\n"
+                       "cmd('gyro.reset')\nwait(0)\ncmd('imu.reset')\n"}}, 2);
+
+    EXPECT_EQ(result.error, "") << result.console;
+
+    for (int run = 1; run <= 2; run++) {
+        EXPECT_EQ(read_sim_attribute(result.file(run), "stop_reason"), "Reached End Objective");
+        EXPECT_EQ(read_sim_attribute(result.file(run), "stop_message"), "angle reached");
+        EXPECT_EQ(sent_commands(result.file(run)), std::vector<std::string>({"0.4 gyro.reset"}));
+        EXPECT_EQ(read_hdf5_dataset<double>(result.file(run), "/gyro/angle_deg").size(), 3u) << "AfterCycle finishes the step";
+    }
+}
+
+TEST(LuaScripts, EndSimTakesEveryTypeAndReason) {
+    SimResult after_app = run_sim("end_after_app", {{"script.lua", "wait(0.4)\nend_sim('AfterApp')\n"}});
+
+    EXPECT_EQ(after_app.error, "") << after_app.console;
+    EXPECT_EQ(read_sim_attribute(after_app.file(), "stop_reason"), "Not Specified");
+    EXPECT_EQ(read_hdf5_dataset<double>(after_app.file(), "/gyro/angle_deg").size(), 2u) << "AfterApp skips the rest of the step";
+
+    std::map<std::string, StopReason> reasons = {
+        {"ReachedConfiguredStopTime", StopReason::ReachedConfiguredStopTime}, {"ReachedEndObjective", StopReason::ReachedEndObjective},
+        {"AlgorithmFailure", StopReason::AlgorithmFailure},     {"SoftwareFailure", StopReason::SoftwareFailure},
+        {"HardwareFailure", StopReason::HardwareFailure},       {"NumericalFailure", StopReason::NumericalFailure},
+        {"ConvergenceFailure", StopReason::ConvergenceFailure}, {"ViolatedConstraint", StopReason::ViolatedConstraint},
+        {"LuaScriptFailure", StopReason::LuaScriptFailure},     {"NotSpecified", StopReason::NotSpecified}};
+
+    for (const std::pair<const std::string, StopReason>& reason : reasons) {
+        SimResult result = run_sim("end_reasons", {{"script.lua", "end_sim('AfterCycle', '" + reason.first + "', 'done')\n"}});
+
+        EXPECT_EQ(read_sim_attribute(result.file(), "stop_reason"), stop_reason_to_string(reason.second));
+        EXPECT_EQ(result.error.empty(), reason.second != StopReason::LuaScriptFailure) << reason.first << "\n" << result.error;
     }
 }
 
@@ -496,22 +655,29 @@ TEST(LuaScripts, FailedScriptEndsOnlyItsOwnRun) {
     for (int run = 1; run <= 3; run++) {
         EXPECT_EQ(read_hdf5_dataset<double>(result.file(run), "/gyro/drawn").size(), 5u) << "the step it failed in is still logged";
 
-        H5::H5File file(result.file(run), H5F_ACC_RDONLY);
-        H5::Attribute reason = file.openGroup("/sim").openAttribute("stop_reason");
-        std::string text;
-        reason.read(reason.getStrType(), text);
-        EXPECT_EQ(text, "Lua Script Failure");
+        EXPECT_EQ(read_sim_attribute(result.file(run), "stop_reason"), "Lua Script Failure");
     }
 }
 
-// Lua runs __gc when it closes, after the log is finished. The long text lets a memory checker see a late use of it
-TEST(LuaScripts, CommandsAfterTheRunAreNotSent) {
-    SimResult result = run_sim("closing", {{"script.lua",
-        "KEEP = setmetatable({}, {__gc = function() pcall(function() get_tlm('gyro.noise') end) cmd('gyro.reset') end})\n"
-        "print('text that is too long to be stored inside a std::string')\ncmd('imu.reset')\n"}});
+TEST(LuaScripts, PrintKeepsItsTextWhenAValueAlsoPrints) {
+    SimResult result = run_sim("print", {{"script.lua",
+        "value = setmetatable({}, {__tostring = function() print('inside') return 'value' end})\nprint('before', value, 'after', 1.5, nil)\n"}});
 
     EXPECT_EQ(result.error, "") << result.console;
-    EXPECT_EQ(sent_commands(result.file()), std::vector<std::string>({"0 imu.reset"}));
+    EXPECT_TRUE(contains(result.console, "[script] Run #1 at 0 sec: inside\n")) << result.console;
+    EXPECT_TRUE(contains(result.console, "[script] Run #1 at 0 sec: before\tvalue\tafter\t1.5\tnil\n")) << result.console;
+}
+
+// Lua normally picks a new order every time it starts. This one only changes with the Lua version
+TEST(LuaScripts, PairsAlwaysHasTheSameOrder) {
+    SimResult result = run_sim("pairs", {{"script.lua",
+        "local t, order = {}, ''\n"
+        "for name in ('gyro imu star_tracker filter wheel thruster battery antenna'):gmatch('%S+') do t[name] = true end\n"
+        "for name in pairs(t) do order = order .. ' ' .. name end\n"
+        "print('order:' .. order)\n"}});
+
+    EXPECT_EQ(result.error, "") << result.console;
+    EXPECT_TRUE(contains(result.console, "order: filter thruster wheel antenna gyro battery star_tracker imu\n")) << result.console;
 }
 
 // A loop that waits can run for the whole sim, and so can a coroutine that is resumed every step

@@ -27,6 +27,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     lua_register(L, "cmd_sim_time", cmd_sim_time);
     lua_register(L, "get_tlm",      get_tlm);
     lua_register(L, "wait",         wait);
+    lua_register(L, "end_sim",      end_sim);
     lua_register(L, "print",        print);
     add_required_files(script_to_run);
 
@@ -34,12 +35,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
 
     const LuaFile& file = script_to_run.main_file();
     luaL_loadbufferx(script, file.text.data(), file.text.size(), ("@" + file.label).c_str(), "t"); // Checked before the runs started
-}
-
-// Closing Lua can still run script code (__gc), so it closes before the other members are gone
-LuaScriptRun::~LuaScriptRun() {
-    registry = nullptr;
-    main_state.reset();
+    start_from_the_top();
 }
 
 void LuaScriptRun::open_libraries() {
@@ -60,10 +56,14 @@ void LuaScriptRun::open_libraries() {
 
     lua_settop(L, 0);
 
-    for (const char* name : {"load", "loadfile", "dofile", "package"}) {
+    for (const char* name : {"load", "loadfile", "dofile", "xpcall", "package"}) {
         lua_pushnil(L);
         lua_setglobal(L, name);
     }
+
+    lua_getglobal(L, "setmetatable");
+    lua_pushcclosure(L, setmetatable, 1);
+    lua_setglobal(L, "setmetatable");
 }
 
 // require() finds the files here by name, so it never looks on the disk
@@ -82,11 +82,18 @@ void LuaScriptRun::add_required_files(const LuaScript& script_to_run) {
     lua_pop(L, 1);
 }
 
-std::string LuaScriptRun::step() {
-    if (script_has_ended == true || now_usec() < wake_time_usec) {
+// The script's function stays at the bottom of its stack, so that it can run again
+void LuaScriptRun::start_from_the_top() {
+    lua_settop(script, 1);
+    lua_pushvalue(script, 1);
+}
+
+std::string LuaScriptRun::step(SimControl& app_sim_ctrl) {
+    if (script_has_ended == true || is_due(wake_time_usec) == false) {
         return "";
     }
 
+    sim_ctrl               = &app_sim_ctrl;
     instructions_this_step = 0;
 
     int result_count = 0;
@@ -100,7 +107,7 @@ std::string LuaScriptRun::step() {
     script_has_ended = true;
 
     if (status == LUA_OK) {
-        return "";
+        return read_ending();
     }
 
     const char* error = lua_tostring(script, -1);
@@ -112,14 +119,38 @@ std::string LuaScriptRun::step() {
     return error;
 }
 
+// The last line was checked before the runs started, but a script can also return earlier
+std::string LuaScriptRun::read_ending() {
+    std::string ending;
+
+    if (lua_type(script, 2) == LUA_TSTRING) {
+        ending = lua_tostring(script, 2);
+    }
+
+    if (ending == LuaScript::done_ending) {
+        return "";
+    }
+
+    if (ending == LuaScript::repeat_ending) {
+        script_has_ended = false;
+        start_from_the_top();
+        return "";
+    }
+
+    return app_name + ".lua: The script can only return \"" + LuaScript::repeat_ending + "\" or \"" + LuaScript::done_ending + "\"";
+}
+
 int LuaScriptRun::cmd(lua_State* L) {
     return send(L);
 }
 
 int LuaScriptRun::cmd_sim_time(lua_State* L) {
+    luaL_checknumber(L, 1);
+    luaL_checkstring(L, 2);
+
     int64_t send_time_usec = std::llround(take_seconds(L) * 1e6);
 
-    if (send_time_usec <= run_of(L).now_usec()) {
+    if (run_of(L).is_due(send_time_usec) == true) {
         return send(L);
     }
 
@@ -158,26 +189,60 @@ int LuaScriptRun::wait(lua_State* L) {
     return lua_yield(L, 0); // Even wait(0) lasts until the next step, so the sim can move on
 }
 
+int LuaScriptRun::end_sim(lua_State* L) {
+    const char* type_name    = luaL_checkstring(L, 1);
+    const char* reason_name  = luaL_optstring(L, 2, default_stop_reason);
+    const char* stop_message = luaL_optstring(L, 3, "None Provided");
+
+    run_of(L).request_stop(type_name, reason_name, stop_message);
+
+    if (run_of(L).message.empty() == false) {
+        return luaL_error(L, "%s", run_of(L).message.c_str());
+    }
+
+    return 0;
+}
+
 // Lua's own print() writes to the console in pieces, which mix with the other runs' text
 int LuaScriptRun::print(lua_State* L) {
     LuaScriptRun& run  = run_of(L);
     int argument_count = lua_gettop(L);
 
-    run.message.clear();
+    luaL_Buffer text; // Lua's own, because converting a value can run script code that also prints
+    luaL_buffinit(L, &text);
 
     for (int i = 1; i <= argument_count; i++) {
         if (i > 1) {
-            run.message += "\t";
+            luaL_addchar(&text, '\t');
         }
 
-        run.message += luaL_tolstring(L, i, nullptr);
+        luaL_tolstring(L, i, nullptr);
+        luaL_addvalue(&text);
+    }
+
+    luaL_pushresult(&text);
+
+    std::lock_guard<std::mutex> lock(console_mutex);
+    std::cout << "[" << run.app_name << "] Run #" << run.run_number << " at " << *run.sim_time_sec << " sec: " << lua_tostring(L, -1) << "\n";
+
+    return 0;
+}
+
+// Lua's own setmetatable(), without __gc. Lua runs a __gc function whenever it frees memory, even in the middle of cmd()
+int LuaScriptRun::setmetatable(lua_State* L) {
+    if (lua_type(L, 2) == LUA_TTABLE) {
+        lua_pushstring(L, "__gc");
+
+        if (lua_rawget(L, 2) != LUA_TNIL) {
+            return luaL_error(L, "__gc is not available in scripts");
+        }
+
         lua_pop(L, 1);
     }
 
-    std::lock_guard<std::mutex> lock(console_mutex);
-    std::cout << "[" << run.app_name << "] Run #" << run.run_number << " at " << *run.sim_time_sec << " sec: " << run.message << "\n";
+    lua_CFunction original_function = lua_tocfunction(L, lua_upvalueindex(1));
 
-    return 0;
+    return original_function(L);
 }
 
 LuaScriptRun& LuaScriptRun::run_of(lua_State* L) {
@@ -202,6 +267,10 @@ void LuaScriptRun::check_can_wait(lua_State* L) {
     if (L != run_of(L).script) {
         luaL_error(L, "A coroutine made by the script cannot wait, only the script itself can");
     }
+
+    if (lua_isyieldable(L) == 0) {
+        luaL_error(L, "The script cannot wait inside a function that Lua calls");
+    }
 }
 
 int LuaScriptRun::finish_waiting(lua_State* L, int, lua_KContext) {
@@ -225,11 +294,6 @@ int LuaScriptRun::send(lua_State* L) {
 
 bool LuaScriptRun::send_command(lua_State* L) {
     message.clear();
-
-    if (registry == nullptr) {
-        message = "Commands cannot be sent after the run has ended";
-        return false;
-    }
 
     bool command_was_accepted = false;
 
@@ -263,15 +327,16 @@ void LuaScriptRun::read_arguments(lua_State* L, const std::string& command_name)
 }
 
 const PortRecord* LuaScriptRun::find_tlm(const char* tlm_name) {
-    if (registry == nullptr) {
-        message = "Telemetry cannot be read after the run has ended";
-        return nullptr;
-    }
+    const PortRecord* port = nullptr;
 
-    const PortRecord* port = io_registry->find_tlm(tlm_name);
+    try {
+        port = io_registry->find_tlm(tlm_name);
 
-    if (port == nullptr) {
-        message = io_registry->unknown_tlm_message(tlm_name);
+        if (port == nullptr) {
+            message = io_registry->unknown_tlm_message(tlm_name);
+        }
+    } catch (...) {
+        message = describe_exception();
     }
 
     return port;
@@ -321,14 +386,82 @@ void LuaScriptRun::stop_endless_step(lua_State* L, lua_Debug*) {
         return;
     }
 
-    lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, 1); // Fails every instruction from now on, so pcall() cannot keep the loop alive
+    // Fails every instruction from now on, so neither pcall() nor a coroutine can keep the script alive
+    lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, 1);
+    lua_sethook(run.script, stop_endless_step, LUA_MASKCOUNT, 1);
+
     luaL_where(L, 0);
-    lua_pushfstring(L, "The script ran %d instructions without waiting. Does a loop need a wait()?",
-                    SimConfig::max_script_instructions_per_step);
+    lua_pushfstring(L, "The script ran %d instructions without waiting. Add a wait() to its loop, or replace the loop with return \"%s\" "
+                       "as the last line to start over on every step", SimConfig::max_script_instructions_per_step, LuaScript::repeat_ending);
     lua_concat(L, 2);
     lua_error(L);
 }
 
+std::string LuaScriptRun::find_stop(const std::string& type_name, const std::string& reason_name, StopType& type_out, StopReason& reason_out) {
+    const StopTypeName* type     = nullptr;
+    const StopReasonName* reason = nullptr;
+    std::string type_names;
+    std::string reason_names;
+
+    for (const StopTypeName& listed : stop_types) {
+        type_names += std::string(" ") + listed.name;
+
+        if (listed.name == type_name) {
+            type = &listed;
+        }
+    }
+
+    for (const StopReasonName& listed : stop_reasons) {
+        reason_names += std::string(" ") + listed.name;
+
+        if (listed.name == reason_name) {
+            reason = &listed;
+        }
+    }
+
+    if (type == nullptr) {
+        return "end_sim() has no stop type '" + type_name + "' (choose from:" + type_names + ")";
+    }
+
+    if (reason == nullptr) {
+        return "end_sim() has no stop reason '" + reason_name + "' (choose from:" + reason_names + ")";
+    }
+
+    type_out   = type->type;
+    reason_out = reason->reason;
+
+    return "";
+}
+
+void LuaScriptRun::request_stop(const char* type_name, const char* reason_name, const char* stop_message) {
+    message.clear();
+
+    try {
+        StopType type;
+        StopReason reason;
+        message = find_stop(type_name, reason_name, type, reason);
+
+        if (message.empty() == false) {
+            return;
+        }
+
+        std::string full_message = stop_message;
+
+        if (reason == StopReason::LuaScriptFailure) {
+            full_message = app_name + ": " + stop_message; // Like the message of a Lua error
+        }
+
+        sim_ctrl->end_sim(type, reason, full_message);
+    } catch (...) {
+        message = describe_exception();
+    }
+}
+
 int64_t LuaScriptRun::now_usec() const {
     return std::llround(*sim_time_sec * 1e6);
+}
+
+// Every time is rounded to a whole microsecond, so two that should be equal can be 1 apart, e.g. at 60 Hz
+bool LuaScriptRun::is_due(int64_t time_usec) const {
+    return time_usec <= now_usec() + 1;
 }

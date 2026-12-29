@@ -157,10 +157,9 @@ void SimManager::load_app_config_files() {
     ErrorReport disabled_app_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app      = *app_prototypes[i].prototype;
-        bool app_is_a_script = dynamic_cast<const LuaScriptApp*>(&app) != nullptr;
+        AppBase& app = *app_prototypes[i].prototype;
 
-        if (app_is_a_script == true) { // The only app without a config file
+        if (app_prototypes[i].tlm.class_name == LuaScriptApp::class_name) { // Scripts have no config file
             continue;
         }
 
@@ -169,7 +168,7 @@ void SimManager::load_app_config_files() {
 
         add_app_connections(app_connections, disabled_app_report);
 
-        AppRunner(app, app_prototypes[i].tlm.execution_rate_hz).check_config();
+        AppRunner(app, app_prototypes[i].tlm.execution_rate_hz, sim_rate_hz).check_config();
     }
 
     disabled_app_report.throw_if_errors("[APP MANIFEST] Connections to disabled apps:");
@@ -226,14 +225,14 @@ void SimManager::validate_rates() {
     for (std::size_t i = 0; i < app_count; i++) {
         const SimAppPrototype& app = app_prototypes[i];
 
-        AppRunner(*app.prototype, app.tlm.execution_rate_hz).check_rates(sim_rate_hz, app.tlm);
+        AppRunner(*app.prototype, app.tlm.execution_rate_hz, sim_rate_hz).check_rates(app.tlm);
     }
 }
 
 // Same steps as SimSingleRun::setup_io(), on a registry that is thrown away
 void SimManager::validate_io(IoRegistry& io_registry) {
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
 
         io_registry.add_app(app.name());
 
@@ -260,7 +259,7 @@ void SimManager::validate_io(IoRegistry& io_registry) {
 // Same steps as SimSingleRun::setup_commands(), on a registry that is thrown away
 void SimManager::validate_commands(CommandRegistry& command_registry) {
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
 
         command_registry.add_app(app.name());
 
@@ -280,11 +279,7 @@ void SimManager::validate_scripts(const CommandRegistry& command_registry, const
     ErrorReport script_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        const LuaScriptApp* script_app = dynamic_cast<const LuaScriptApp*>(app_prototypes[i].prototype.get());
-
-        if (script_app != nullptr) {
-            script_app->check_script(command_registry, io_registry, script_report);
-        }
+        app_prototypes[i].prototype->check_script(command_registry, io_registry, script_report);
     }
 
     script_report.throw_if_errors("[LUA SCRIPTS] Script problems:");

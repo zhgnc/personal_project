@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "lua_arguments.hpp"
+#include "lua_script_run.hpp"
 #include "lua_state.hpp"
 
 static std::string location(const LuaFile& file, std::size_t line) {
@@ -33,6 +34,10 @@ LuaScript::LuaScript(const std::string& path_to_script) {
 
     folder = path.parent_path().generic_string();
     add_file("", path.filename().generic_string(), "");
+
+    if (stored_file_count == 1) {
+        check_last_line();
+    }
 
     for (std::size_t i = 0; i < stored_file_count; i++) { // Grows as each file asks for more
         add_required_files(i);
@@ -75,6 +80,30 @@ void LuaScript::add_file(const std::string& module_name, const std::string& labe
     }
 
     stored_file_count++;
+}
+
+// Lua allows nothing after a return, so when these two are the last ones they are not inside an if or a function
+void LuaScript::check_last_line() {
+    LuaTokenizer tokenizer(main_file().text);
+    LuaToken before_last;
+    LuaToken last;
+    last.line = 1;
+
+    for (LuaToken token = tokenizer.next(); token.kind != LuaTokenKind::End; token = tokenizer.next()) {
+        before_last = last;
+        last        = token;
+    }
+
+    std::string ending;
+
+    if (before_last.text == "return" && last.kind == LuaTokenKind::String) {
+        ending = text_in_quotes(last.text);
+    }
+
+    if (ending != repeat_ending && ending != done_ending) {
+        load_report.record_error(location(main_file(), last.line) + "The last line of a script must be return \"" + repeat_ending +
+                                 "\" (start over on the next step) or return \"" + done_ending + "\"");
+    }
 }
 
 // require("modes.safe") loads modes/safe.lua from the script's folder
@@ -131,12 +160,14 @@ void LuaScript::check(const CommandRegistry& command_registry, const IoRegistry&
         LuaToken previous;
 
         for (LuaToken token = tokenizer.next(); token.kind != LuaTokenKind::End; token = tokenizer.next()) {
-            bool takes_a_name = token.text == "cmd" || token.text == "cmd_sim_time" || token.text == "get_tlm";
+            bool takes_a_name = token.text == "cmd" || token.text == "cmd_sim_time" ||
+                                token.text == "get_tlm" || token.text == "end_sim";
             bool is_field     = previous.text == "." || previous.text == ":";
             bool is_redefined = previous.text == "function";
+            bool is_table_key = (previous.text == "{" || previous.text == ",") && LuaTokenizer(tokenizer).next().text == "=";
             previous          = token;
 
-            if (token.kind != LuaTokenKind::Word || takes_a_name == false || is_field == true) {
+            if (token.kind != LuaTokenKind::Word || takes_a_name == false || is_field == true || is_table_key == true) {
                 continue;
             }
 
@@ -159,6 +190,8 @@ void LuaScript::check_call(const LuaFile& file, const LuaToken& function, const 
         call_form = "cmd_sim_time(sim_time_sec, \"app_name.command_name\", ...)";
     } else if (function_name == "get_tlm") {
         call_form = "get_tlm(\"app_name.tlm_name\")";
+    } else if (function_name == "end_sim") {
+        call_form = "end_sim(\"type\", \"reason\", \"message\")";
     }
 
     LuaCallReader call(after_function);
@@ -192,7 +225,9 @@ void LuaScript::check_call(const LuaFile& file, const LuaToken& function, const 
     std::string name = text_in_quotes(argument.text);
     std::string error;
 
-    if (function_name != "get_tlm") {
+    if (function_name == "end_sim") {
+        error = check_stop_names(name, call);
+    } else if (function_name != "get_tlm") {
         error = check_arguments(name, call, command_registry);
     } else if (io_registry.find_tlm(name) == nullptr) {
         error = io_registry.unknown_tlm_message(name);
@@ -217,6 +252,25 @@ std::string LuaScript::check_sim_time(const LuaArgumentText& argument) {
     }
 
     return "";
+}
+
+std::string LuaScript::check_stop_names(const std::string& type_name, const LuaCallReader& call) {
+    LuaCallReader reason_call = call;
+    LuaArgumentText argument;
+    std::string reason_name = LuaScriptRun::default_stop_reason;
+
+    if (reason_call.next_argument(argument) == true && argument.text != "nil") {
+        if (argument.is_quoted_name == false) {
+            return "The reason must be written in quotes, as end_sim(\"type\", \"reason\", \"message\"), so that it can be checked";
+        }
+
+        reason_name = text_in_quotes(argument.text);
+    }
+
+    StopType type;
+    StopReason reason;
+
+    return LuaScriptRun::find_stop(type_name, reason_name, type, reason);
 }
 
 std::string LuaScript::check_arguments(const std::string& command_name, const LuaCallReader& call, const CommandRegistry& registry) {

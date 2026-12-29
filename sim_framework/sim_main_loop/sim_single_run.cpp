@@ -1,5 +1,6 @@
 #include "sim_single_run.hpp"
 
+#include <cmath>
 #include <format>
 
 #include "../lua_scripts/lua_script_app.hpp"
@@ -18,9 +19,8 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     app_count              = config_data.app_count;
     io_connection_count    = config_data.io_connection_count;
 
-    start_time_usec        = static_cast<uint64_t>(start_time_sec * sec2usec);
-    stop_time_usec         = static_cast<uint64_t>(stop_time_sec * sec2usec);
-    sim_dt_usec            = static_cast<uint64_t>((1.0 / sim_rate_hz) * sec2usec);
+    start_time_usec        = static_cast<uint64_t>(std::llround(start_time_sec * sec2usec));
+    stop_time_usec         = static_cast<uint64_t>(std::llround(stop_time_sec * sec2usec));
     stop_type              = StopType::NoStop;
     stop_reason            = StopReason::ReachedConfiguredStopTime;
     stop_message           = "None Provided";
@@ -33,7 +33,7 @@ SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     
     for (std::size_t i = 0; i < app_count; i++) {
         apps[i]         = std::move(config_data.apps[i]);
-        app_runners[i]  = AppRunner(*apps[i], config_data.tlm_settings[i].execution_rate_hz);
+        app_runners[i]  = AppRunner(*apps[i], config_data.tlm_settings[i].execution_rate_hz, sim_rate_hz);
         tlm_settings[i] = config_data.tlm_settings[i];
     }
 
@@ -80,7 +80,7 @@ void SimSingleRun::setup() {
     std::string file_name = std::format("{}_RUN_{:05}.hdf5", base_logging_file_name, run_number);
     std::string full_path = output_directory + "/" + file_name;
 
-    logger = std::make_unique<Logger>(full_path);
+    logger = std::make_unique<Logger>(full_path, sim_rate_hz);
 
     sim_data_logger = std::make_unique<SimDataLogger>(*logger);
 
@@ -90,15 +90,14 @@ void SimSingleRun::setup() {
                                                   sim_port.sim_step_count);
 
     for (std::size_t i = 0; i < app_count; i++) {
-        bool app_is_a_script = dynamic_cast<const LuaScriptApp*>(apps[i].get()) != nullptr;
-
-        if (app_is_a_script == false) { // The only app without a config file
+        if (tlm_settings[i].class_name != LuaScriptApp::class_name) { // Scripts have no config file
             app_runners[i].configure_app(initial_seed, run_number);
         }
     }
 
     setup_io();
     setup_commands();
+    setup_lua_scripts();
 
     Recorder::configure(*logger, *io_registry, tlm_settings);
 
@@ -153,20 +152,21 @@ void SimSingleRun::setup_commands() {
 
     command_registry->throw_if_errors();
 
-    for (std::size_t i = 0; i < app_count; i++) {
-        LuaScriptApp* script_app = dynamic_cast<LuaScriptApp*>(apps[i].get()); // Only scripts can send commands
-
-        if (script_app != nullptr) {
-            script_app->start_run(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
-        }
-    }
-
     if (command_registry->command_count() == 0) {
         return;
     }
 
     command_log = std::make_unique<CommandLog>(*logger, sim_port.sim_time_sec);
     command_registry->attach_log(*command_log);
+}
+
+
+
+// Scripts can use every app's commands and telemetry, so they are set up last
+void SimSingleRun::setup_lua_scripts() {
+    for (std::size_t i = 0; i < app_count; i++) {
+        apps[i]->start_script(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
+    }
 }
 
 
@@ -180,12 +180,13 @@ void SimSingleRun::step() {
         }
     }
 
-    logger->log_data(sim_time_usec);
+    logger->log_data(sim_port.sim_step_count);
 
-    sim_time_usec                 += sim_dt_usec;
-    sim_port.sim_time_sec          = sim_time_usec / sec2usec;
-    sim_port.sim_elapsed_time_sec  = (sim_time_usec - start_time_usec) / sec2usec;
-    sim_port.sim_step_count        = sim_port.sim_step_count + 1;
+    // The time always comes from the step count. Adding up steps would also add up the rounding of each one
+    sim_port.sim_step_count       = sim_port.sim_step_count + 1;
+    sim_port.sim_elapsed_time_sec = sim_port.sim_step_count / sim_rate_hz;
+    sim_port.sim_time_sec         = start_time_sec + sim_port.sim_elapsed_time_sec;
+    sim_time_usec                 = start_time_usec + static_cast<uint64_t>(std::llround(sim_port.sim_elapsed_time_sec * sec2usec));
 }
 
 

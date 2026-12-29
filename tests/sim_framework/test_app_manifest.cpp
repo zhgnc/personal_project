@@ -111,9 +111,11 @@ TEST(AppManifest, AllChecks) {
         std::string message;
         try { SimManager manager(sim_config("missing", manifest), available_apps); }
         catch (const IoWiringError& error) { message = error.what(); }
-        expect(contains(message, "App 'pub' uses class 'Publsher', which is not in this project's AppClassList "
-                                 "(available classes: LuaScriptApp, Publisher, Subscriber)"),
-               "a class missing from the AppClassList lists every available class");
+
+        std::string expected = "App 'pub' uses class 'Publsher', which is not in this project's AppClassList "
+                               "(available classes: LuaScriptApp, Publisher, Subscriber)";
+
+        expect(contains(message, expected), "a class missing from the AppClassList lists every available class");
     }
     {
         write_file("disabled/sub.yaml", "input_mapping:\n  - { input_port_name: value, from_app_name: pub, from_port_name: value }\napp_config: {}\n");
