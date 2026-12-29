@@ -43,7 +43,8 @@ struct SimResult {
     std::string file;
 };
 
-// Runs for 2 seconds
+static constexpr double run_time_sec = 60.0;
+
 static SimResult run_sim(const Rates& rates, double start_time_sec = 0.0) {
     std::string folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/sim_clock";
     std::filesystem::remove_all(folder);
@@ -53,7 +54,7 @@ static SimResult run_sim(const Rates& rates, double start_time_sec = 0.0) {
     std::ofstream(folder + "/manifest.yaml") << "apps:\n  - { name: app, class: ClockApp, enabled: true, priority: 1, execution_rate_hz: " << rates.app_hz
         << ", tlm_level: required, tlm_rate_hz: " << rates.tlm_hz << ", config_file: app.yaml }\n";
     std::ofstream(folder + "/sim.yaml") <<
-        "sim_start_time_sec: " << start_time_sec << "\nsim_stop_time_sec: " << start_time_sec + 2.0 << "\nsimulation_rate_hz: " << rates.sim_hz << "\n"
+        "sim_start_time_sec: " << start_time_sec << "\nsim_stop_time_sec: " << start_time_sec + run_time_sec << "\nsimulation_rate_hz: " << rates.sim_hz << "\n"
         "number_of_monte_carlo_runs: 1\nnumber_of_threads: 1\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
         "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
@@ -77,7 +78,7 @@ static SimResult run_sim(const Rates& rates, double start_time_sec = 0.0) {
 }
 
 TEST(SimClock, TimeNeverFallsBehind) {
-    for (double rate : {5.0, 6.0, 7.0, 15.0, 60.0, 120.0, 1000.0}) {
+    for (double rate : {3.0, 5.0, 7.0, 11.0, 13.0, 60.0}) {
         for (double start : {0.0, 0.1, 10.0}) {
             SimResult result = run_sim({rate, rate, rate}, start);
             ASSERT_EQ(result.error, "") << rate << " Hz";
@@ -85,7 +86,7 @@ TEST(SimClock, TimeNeverFallsBehind) {
             std::vector<double> seconds        = read_hdf5_dataset<double>(result.file, "/sim/current_sim_time_sec");
             std::vector<uint64_t> microseconds = read_hdf5_dataset<uint64_t>(result.file, "/sim/current_sim_time_usec");
 
-            ASSERT_EQ(seconds.size(), static_cast<std::size_t>(2.0 * rate) + 1) << rate << " Hz from " << start << ": the last step is at the stop time";
+            ASSERT_EQ(seconds.size(), static_cast<std::size_t>(run_time_sec * rate) + 1) << rate << " Hz from " << start << ": the last step is at the stop time";
 
             for (std::size_t i = 0; i < seconds.size(); i++) {
                 ASSERT_DOUBLE_EQ(seconds[i], start + static_cast<double>(i) / rate) << rate << " Hz, step " << i;
@@ -98,7 +99,7 @@ TEST(SimClock, TimeNeverFallsBehind) {
 }
 
 TEST(SimClock, SlowerAppsAndTelemetryLandOnTheirSteps) {
-    std::vector<Rates> all_rates = {{60, 30, 30}, {60, 30, 10}, {60, 20, 1}, {60, 1, 0.5}, {120, 60, 20}, {7, 3.5, 3.5}, {100, 33.3333, 33.3333}};
+    std::vector<Rates> all_rates = {{21, 7, 7}, {21, 3, 1}, {33, 11, 11}, {33, 3, 1}, {77, 11, 1}, {60, 20, 0.5}, {7, 3.5, 3.5}, {100, 33.3333, 33.3333}};
 
     for (const Rates& rates : all_rates) {
         SimResult result = run_sim(rates, 0.1);
@@ -107,7 +108,7 @@ TEST(SimClock, SlowerAppsAndTelemetryLandOnTheirSteps) {
         std::vector<double> times = read_hdf5_dataset<double>(result.file, "/app/step_time_sec");
         double sim_steps_per_log  = std::round(rates.sim_hz / rates.tlm_hz);
 
-        ASSERT_EQ(times.size(), static_cast<std::size_t>(2.0 * rates.sim_hz / sim_steps_per_log) + 1) << rates.sim_hz << " / " << rates.app_hz;
+        ASSERT_EQ(times.size(), static_cast<std::size_t>(run_time_sec * rates.sim_hz / sim_steps_per_log) + 1) << rates.sim_hz << " / " << rates.app_hz;
 
         for (std::size_t i = 0; i < times.size(); i++) {
             ASSERT_DOUBLE_EQ(times[i], 0.1 + static_cast<double>(i) * sim_steps_per_log / rates.sim_hz) << rates.sim_hz << " / " << rates.app_hz;

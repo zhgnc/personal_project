@@ -79,9 +79,9 @@ struct SimResult {
 };
 
 // Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file, which steps before the sensors unless its
-// name starts with 'late'. A script without a return gets return 'done'. The sim runs from 0 to 2 seconds
+// name starts with 'late'. A script without a return gets return 'done'. The sim starts at 0 seconds
 static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1,
-                         double script_rate_hz = 5.0, double sim_rate_hz = 5.0) {
+                         double script_rate_hz = 5.0, double sim_rate_hz = 5.0, double stop_time_sec = 2.0) {
     SimResult result;
     result.folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/" + name;
     std::filesystem::remove_all(result.folder);
@@ -111,7 +111,7 @@ static SimResult run_sim(const std::string& name, const std::map<std::string, st
     std::ofstream(result.folder + "/sensor.yaml") << "input_mapping: []\napp_config: {}\n";
     std::ofstream(result.folder + "/manifest.yaml") << manifest;
     std::ofstream(result.folder + "/sim.yaml") <<
-        "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\nsimulation_rate_hz: " << sim_rate_hz << "\n"
+        "sim_start_time_sec: 0.0\nsim_stop_time_sec: " << stop_time_sec << "\nsimulation_rate_hz: " << sim_rate_hz << "\n"
         "number_of_monte_carlo_runs: " << runs << "\nnumber_of_threads: 3\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
         "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
@@ -179,7 +179,7 @@ TEST(LuaScripts, WaitStartsWhenTheScriptGetsThere) {
 }
 
 TEST(LuaScripts, TimesEndOnTheRightStepAtEveryRate) {
-    std::vector<std::pair<double, double>> script_and_sim_rates = {{5, 10}, {6, 6}, {7, 7}, {15, 15}, {60, 60}, {60, 120}, {20, 60}, {100, 1000}};
+    std::vector<std::pair<double, double>> script_and_sim_rates = {{3, 3}, {7, 7}, {11, 11}, {60, 60}, {3, 21}, {7, 21}, {11, 33}, {11, 77}, {20, 60}};
 
     for (const std::pair<double, double>& rates : script_and_sim_rates) {
         std::string start = std::format("rate = {}\n", rates.first) +
@@ -191,15 +191,16 @@ TEST(LuaScripts, TimesEndOnTheRightStepAtEveryRate) {
                 "wait(2 / rate) check(5)\n"
                 "wait(0.9 / rate) check(6)\n"
                 "wait(1.1 / rate) check(8)\n"
+                "for i = 9, 60 * rate do wait(1 / rate) check(i) end\n"
                 "cmd('gyro.reset')\n"},
             {"times.lua", start +
                 "for i = 0, 3 do cmd_sim_time(i / rate, 'gyro.reset') check(i) end\n"
                 "cmd_sim_time(4.1 / rate, 'gyro.reset') check(5)\n"
-                "cmd_sim_time(2, 'gyro.reset') check(2 * rate)\n"},
-            {"whole_run.lua", start + "wait(2) check(2 * rate) cmd('gyro.reset')\n"}}, 1, rates.first, rates.second);
+                "for i = 10, 60, 10 do cmd_sim_time(i, 'gyro.reset') check(i * rate) end\n"},
+            {"whole_run.lua", start + "wait(60) check(60 * rate) cmd('gyro.reset')\n"}}, 1, rates.first, rates.second, 60.0);
 
         EXPECT_EQ(result.error, "") << rates.first << " Hz\n" << result.console;
-        EXPECT_EQ(sent_commands(result.file()).size(), 8u) << rates.first << " Hz";
+        EXPECT_EQ(sent_commands(result.file()).size(), 13u) << rates.first << " Hz";
     }
 }
 
