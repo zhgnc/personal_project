@@ -47,7 +47,7 @@ struct SimResult {
 static constexpr double run_time_sec = 600.0;
 
 static SimResult run_sim(const Rates& rates, double start_time_sec = 0.0) {
-    std::string folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/sim_clock";
+    std::string folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/sim_clock/" + testing::UnitTest::GetInstance()->current_test_info()->name();
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder + "/out");
 
@@ -121,6 +121,24 @@ TEST(SimClock, RatesThatDoNotFitAreRejected) {
     EXPECT_EQ(run_sim({60, 45, 45}).error, "app: execution_rate_hz of 45 Hz does not fit the sim rate of 60 Hz, because 60 / 45 is not a whole number");
     EXPECT_EQ(run_sim({60, 30, 20}).error, "app: tlm_rate_hz of 20 Hz does not fit its execution_rate_hz of 30 Hz, because 30 / 20 is not a whole number");
     EXPECT_EQ(run_sim({60, 61, 61}).error, "app: execution_rate_hz of 61 Hz is faster than the sim rate of 60 Hz");
+}
+
+// 0.027778 Hz is once every 36 seconds, rounded. At 2000 Hz it would log a step early and miss the app's newest value
+TEST(SimClock, TelemetryNeverLogsBetweenAppSteps) {
+    EXPECT_EQ(run_sim({2000, 1, 0.027778}).error, "app: tlm_rate_hz of 0.027778 Hz would log every 71999 sim steps, but the app steps every 2000. "
+                                                  "Write the rates with more decimal places");
+
+    for (const Rates& rates : std::vector<Rates>{{2000, 1, 0.0277778}, {1000, 1, 0.027778}}) {
+        SimResult result = run_sim(rates);
+        ASSERT_EQ(result.error, "") << rates.sim_hz << " Hz";
+
+        std::vector<double> times = read_hdf5_dataset<double>(result.file, "/app/step_time_sec");
+        ASSERT_EQ(times.size(), 17u) << rates.sim_hz << " Hz";
+
+        for (std::size_t i = 0; i < times.size(); i++) {
+            EXPECT_DOUBLE_EQ(times[i], 36.0 * static_cast<double>(i)) << rates.sim_hz << " Hz";
+        }
+    }
 }
 
 }

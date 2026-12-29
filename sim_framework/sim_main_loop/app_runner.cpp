@@ -22,6 +22,16 @@ void AppRunner::check_rates(const AppTlmSettings& tlm_settings) const {
     }
 
     throw_if_rate_does_not_fit("tlm_rate_hz", tlm_settings.rate_hz, "its execution_rate_hz", app_rate_hz);
+
+    // A rate rounded to a few decimals can pass both checks and still log just before the app steps
+    uint64_t sim_steps_per_log = static_cast<uint64_t>(std::llround(sim_rate_hz / tlm_settings.rate_hz));
+
+    if (sim_steps_per_log % sim_steps_per_app_step != 0) {
+        std::ostringstream message;
+        message << app->name() << ": tlm_rate_hz of " << tlm_settings.rate_hz << " Hz would log every " << sim_steps_per_log
+                << " sim steps, but the app steps every " << sim_steps_per_app_step << ". Write the rates with more decimal places";
+        throw std::logic_error(message.str());
+    }
 }
 
 // Runs configure_model() on the prototype before the threads start, so every config
