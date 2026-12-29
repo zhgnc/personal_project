@@ -221,6 +221,16 @@ TEST(LuaScripts, RepeatStartsOverOnTheNextStep) {
     }
 }
 
+TEST(LuaScripts, AWaitThatFailsDoesNotDelayTheScript) {
+    SimResult result = run_sim("failed_wait", {{"script.lua",
+        "local worked, message = pcall(table.sort, {1, 2}, function() wait(1) end)\n"
+        "assert(not worked and message:find('cannot wait inside a function that Lua calls'), message)\n"
+        "cmd('gyro.reset')\nreturn 'repeat'\n"}});
+
+    EXPECT_EQ(result.error, "") << result.console;
+    EXPECT_EQ(sent_commands(result.file()).size(), 11u);
+}
+
 // ---- Telemetry ----
 
 TEST(LuaScripts, EveryTelemetryTypeIsReadWithItsShape) {
@@ -407,6 +417,8 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"if get_tlm('gyro.bias') > 1 then end",  "script.lua:3: attempt to compare number with table"},
         {"if x == 1 then return end",             "script: script.lua: The script can only return \"repeat\" or \"done\""},
         {"if x == 1 then return 'Done' end",      "script: script.lua: The script can only return \"repeat\" or \"done\""},
+        {"cmd_sim_time(100)",                     "script.lua:3: bad argument #2 to 'cmd_sim_time' (string expected, got no value)"},
+        {"cmd_sim_time('gyro.reset')",            "script.lua:3: bad argument #1 to 'cmd_sim_time' (number expected, got string)"},
         {"wait()",                                "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
         {"wait(-1)",                              "script.lua:3: wait() cannot wait -1.0 seconds"},
         {"wait(1, 'gyro.reset')",                 "script.lua:3: wait() only takes a number of seconds"},
@@ -417,6 +429,13 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"coroutine.wrap(function() while true do end end)()", "The script ran 10000000 instructions without waiting"},
         {"while true do pcall(function() while true do end end) end", "The script ran 10000000 instructions without waiting"},
         {"coroutine.wrap(function() wait(1) end)()", "script.lua:3: A coroutine made by the script cannot wait"},
+        {"coroutine.wrap(function() cmd_sim_time(9, 'gyro.reset') end)()", "script.lua:3: A coroutine made by the script cannot wait"},
+        {"coroutine.resume(coroutine.create(function() while true do end end))", "The script ran 10000000 instructions without waiting"},
+        {"end_sim('AfterCycle', 'LuaScriptFailure', 'never settled')", "Lua Script Failure in script: never settled"},
+        {"end_sim('AfterCycle', 'LuaScriptFailure')", "Lua Script Failure in script: None Provided"},
+        {"setmetatable({}, {__gc = print})",      "script.lua:3: __gc is not available in scripts"},
+        {"setmetatable(1, {})",                   "script.lua:3: bad argument #1 to 'setmetatable' (table expected, got number)"},
+        {"xpcall(print, print)",                  "script.lua:3: attempt to call a nil value (global 'xpcall')"},
         {"os.exit()",                             "script.lua:3: attempt to index a nil value (global 'os')"},
         {"load('cmd(\"a.b\")')()",                "script.lua:3: attempt to call a nil value (global 'load')"},
         {"_G['cmd']('a.b')",                      "script.lua:3: There is no command 'a.b'"},
@@ -495,14 +514,25 @@ TEST(LuaScripts, FailedScriptEndsOnlyItsOwnRun) {
     }
 }
 
-// Lua runs __gc when it closes, after the log is finished. The long text lets a memory checker see a late use of it
-TEST(LuaScripts, CommandsAfterTheRunAreNotSent) {
-    SimResult result = run_sim("closing", {{"script.lua",
-        "KEEP = setmetatable({}, {__gc = function() pcall(get_tlm, 'gyro.noise') cmd('gyro.reset') end})\n"
-        "print('text that is too long to be stored inside a std::string')\ncmd('imu.reset')\n"}});
+TEST(LuaScripts, PrintKeepsItsTextWhenAValueAlsoPrints) {
+    SimResult result = run_sim("print", {{"script.lua",
+        "value = setmetatable({}, {__tostring = function() print('inside') return 'value' end})\nprint('before', value, 'after', 1.5, nil)\n"}});
 
     EXPECT_EQ(result.error, "") << result.console;
-    EXPECT_EQ(sent_commands(result.file()), std::vector<std::string>({"0 imu.reset"}));
+    EXPECT_TRUE(contains(result.console, "[script] Run #1 at 0 sec: inside\n")) << result.console;
+    EXPECT_TRUE(contains(result.console, "[script] Run #1 at 0 sec: before\tvalue\tafter\t1.5\tnil\n")) << result.console;
+}
+
+// Lua normally picks a new order every time it starts. This one only changes with the Lua version
+TEST(LuaScripts, PairsAlwaysHasTheSameOrder) {
+    SimResult result = run_sim("pairs", {{"script.lua",
+        "local t, order = {}, ''\n"
+        "for name in ('gyro imu star_tracker filter wheel thruster battery antenna'):gmatch('%S+') do t[name] = true end\n"
+        "for name in pairs(t) do order = order .. ' ' .. name end\n"
+        "print('order:' .. order)\n"}});
+
+    EXPECT_EQ(result.error, "") << result.console;
+    EXPECT_TRUE(contains(result.console, "order: filter thruster wheel antenna gyro battery star_tracker imu\n")) << result.console;
 }
 
 // A loop that waits can run for the whole sim, and so can a coroutine that is resumed every step

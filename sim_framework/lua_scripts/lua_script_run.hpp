@@ -7,7 +7,8 @@
 //
 // Only the parts of Lua that give the same answer every time are available. `os`, `io`,
 // `debug`, `load`, `loadfile`, `dofile` and math.random() are left out: they read the clock, end
-// the whole program, run code that is not in the script, or change from run to run.
+// the whole program, run code that is not in the script, or change from run to run. `xpcall` and
+// __gc are left out because the instruction limit cannot stop a loop inside them.
 
 #include <array>
 #include <cstdint>
@@ -35,7 +36,6 @@ class LuaScriptRun {
 public:
     LuaScriptRun(const LuaScript& script_to_run, const std::string& script_app_name, CommandRegistry& command_registry,
                  const IoRegistry& telemetry_registry, const double& current_sim_time_sec, uint64_t current_run_number);
-    ~LuaScriptRun();
 
     std::string step(SimControl& app_sim_ctrl); // Empty, or the error that ended the script
 
@@ -52,6 +52,7 @@ private:
     static int wait(lua_State* L);
     static int end_sim(lua_State* L);
     static int print(lua_State* L);
+    static int setmetatable(lua_State* L);
 
     static LuaScriptRun& run_of(lua_State* L);
     static double take_seconds(lua_State* L);
@@ -90,7 +91,7 @@ private:
     }};
 
     std::string app_name;
-    CommandRegistry* registry; // nullptr once the run has ended
+    CommandRegistry* registry;
     const IoRegistry* io_registry;
     const double* sim_time_sec;
     SimControl* sim_ctrl = nullptr;

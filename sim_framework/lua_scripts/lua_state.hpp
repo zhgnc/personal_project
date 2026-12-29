@@ -1,7 +1,7 @@
 #ifndef LUA_STATE_HPP
 #define LUA_STATE_HPP
 
-// Creates a single independent Lua interpreter for each sim run
+// Creates a single independent Lua interpreter for each script in each sim run
 
 #include <memory>
 #include <new>

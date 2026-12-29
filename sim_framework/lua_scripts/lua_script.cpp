@@ -50,7 +50,7 @@ std::string LuaScript::find_syntax_error(const std::string& text) const {
     return lua_tostring(state.get(), -1);
 }
 
-// Blank lines and comments can follow the last line
+// Blank lines and one line comments can follow the last line
 std::string LuaScript::check_last_line() const {
     std::istringstream lines(file.text);
     std::string line;
