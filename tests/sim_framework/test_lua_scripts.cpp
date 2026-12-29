@@ -191,13 +191,13 @@ TEST(LuaScripts, TimesEndOnTheRightStepAtEveryRate) {
                 "wait(2 / rate) check(5)\n"
                 "wait(0.9 / rate) check(6)\n"
                 "wait(1.1 / rate) check(8)\n"
-                "for i = 9, 60 * rate do wait(1 / rate) check(i) end\n"
+                "for i = 9, 600 * rate do wait(1 / rate) check(i) end\n"
                 "cmd('gyro.reset')\n"},
             {"times.lua", start +
                 "for i = 0, 3 do cmd_sim_time(i / rate, 'gyro.reset') check(i) end\n"
                 "cmd_sim_time(4.1 / rate, 'gyro.reset') check(5)\n"
-                "for i = 10, 60, 10 do cmd_sim_time(i, 'gyro.reset') check(i * rate) end\n"},
-            {"whole_run.lua", start + "wait(60) check(60 * rate) cmd('gyro.reset')\n"}}, 1, rates.first, rates.second, 60.0);
+                "for i = 100, 600, 100 do cmd_sim_time(i, 'gyro.reset') check(i * rate) end\n"},
+            {"whole_run.lua", start + "wait(600) check(600 * rate) cmd('gyro.reset')\n"}}, 1, rates.first, rates.second, 600.0);
 
         EXPECT_EQ(result.error, "") << rates.first << " Hz\n" << result.console;
         EXPECT_EQ(sent_commands(result.file()).size(), 13u) << rates.first << " Hz";

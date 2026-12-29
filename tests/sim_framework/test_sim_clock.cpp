@@ -43,7 +43,8 @@ struct SimResult {
     std::string file;
 };
 
-static constexpr double run_time_sec = 60.0;
+// Steps cut to whole microseconds take 7 minutes at 60 Hz to fall far enough behind for the sim to run an extra step
+static constexpr double run_time_sec = 600.0;
 
 static SimResult run_sim(const Rates& rates, double start_time_sec = 0.0) {
     std::string folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/sim_clock";
