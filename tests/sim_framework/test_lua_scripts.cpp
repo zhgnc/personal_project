@@ -79,14 +79,15 @@ struct SimResult {
 };
 
 // Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file, which steps before the sensors unless its
-// name starts with 'late'. A script without a return gets return 'done'. The sim runs from 0 to 2 seconds at 5 Hz
-static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1) {
+// name starts with 'late'. A script without a return gets return 'done'. The sim runs from 0 to 2 seconds
+static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1,
+                         double script_rate_hz = 5.0, double sim_rate_hz = 5.0) {
     SimResult result;
     result.folder = std::string(PROJECT_SOURCE_DIR) + "/build/test_output/lua_scripts/" + name;
     std::filesystem::remove_all(result.folder);
     std::filesystem::create_directories(result.folder + "/out");
 
-    std::string settings = "class: SensorApp, enabled: true, execution_rate_hz: 5.0, tlm_rate_hz: 5.0, config_file: sensor.yaml";
+    std::string settings = std::format("class: SensorApp, enabled: true, execution_rate_hz: {0}, tlm_rate_hz: {0}, config_file: sensor.yaml", sim_rate_hz);
     std::string manifest = "apps:\n  - { name: gyro, priority: 101, tlm_level: debug, " + settings + " }\n"
                            "  - { name: imu, priority: 102, tlm_level: required, " + settings + " }\n";
     int priority = 1;
@@ -103,14 +104,14 @@ static SimResult run_sim(const std::string& name, const std::map<std::string, st
         if (script.first.starts_with("late") == true) { script_priority = priority + 200; }
 
         manifest += "  - { name: " + script.first.substr(0, script.first.find('.')) + ", class: LuaScriptApp, enabled: true, priority: " +
-                    std::to_string(script_priority) + ", execution_rate_hz: 5.0 }\n";
+                    std::to_string(script_priority) + std::format(", execution_rate_hz: {} }}\n", script_rate_hz);
         priority++;
     }
 
     std::ofstream(result.folder + "/sensor.yaml") << "input_mapping: []\napp_config: {}\n";
     std::ofstream(result.folder + "/manifest.yaml") << manifest;
     std::ofstream(result.folder + "/sim.yaml") <<
-        "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\nsimulation_rate_hz: 5.0\n"
+        "sim_start_time_sec: 0.0\nsim_stop_time_sec: 2.0\nsimulation_rate_hz: " << sim_rate_hz << "\n"
         "number_of_monte_carlo_runs: " << runs << "\nnumber_of_threads: 3\ninitial_random_seed: 0\n"
         "print_hdf5_file_format: false\nprint_hdf5_attributes_in_file_format: false\n"
         "print_app_io: false\nprint_app_cmds: false\nsim_stats_report_level: 1\n"
@@ -175,6 +176,31 @@ TEST(LuaScripts, WaitStartsWhenTheScriptGetsThere) {
 
     EXPECT_EQ(result.error, "") << result.console;
     EXPECT_EQ(sent_commands(result.file()), std::vector<std::string>({"0 gyro.reset", "1 imu.reset"}));
+}
+
+TEST(LuaScripts, TimesEndOnTheRightStepAtEveryRate) {
+    std::vector<std::pair<double, double>> script_and_sim_rates = {{5, 10}, {6, 6}, {7, 7}, {15, 15}, {60, 60}, {60, 120}, {20, 60}, {100, 1000}};
+
+    for (const std::pair<double, double>& rates : script_and_sim_rates) {
+        std::string start = std::format("rate = {}\n", rates.first) +
+            "function check(step) assert(get_tlm('sim.app_step_count') == step, 'step ' .. get_tlm('sim.app_step_count') .. ', not ' .. step) end\n";
+
+        SimResult result = run_sim("rates", {
+            {"steps.lua", start +
+                "for i = 1, 3 do wait(1 / rate) check(i) end\n"
+                "wait(2 / rate) check(5)\n"
+                "wait(0.9 / rate) check(6)\n"
+                "wait(1.1 / rate) check(8)\n"
+                "cmd('gyro.reset')\n"},
+            {"times.lua", start +
+                "for i = 0, 3 do cmd_sim_time(i / rate, 'gyro.reset') check(i) end\n"
+                "cmd_sim_time(4.1 / rate, 'gyro.reset') check(5)\n"
+                "cmd_sim_time(2, 'gyro.reset') check(2 * rate)\n"},
+            {"whole_run.lua", start + "wait(2) check(2 * rate) cmd('gyro.reset')\n"}}, 1, rates.first, rates.second);
+
+        EXPECT_EQ(result.error, "") << rates.first << " Hz\n" << result.console;
+        EXPECT_EQ(sent_commands(result.file()).size(), 8u) << rates.first << " Hz";
+    }
 }
 
 TEST(LuaScripts, EveryArgumentTypeArrives) {

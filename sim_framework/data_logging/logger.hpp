@@ -19,13 +19,13 @@
 
 class Logger {
 public:
-    explicit Logger(const std::string& file_path);
+    Logger(const std::string& file_path, double simulation_rate_hz);
     ~Logger();
 
     void close_file();
     void add_group(const std::string& path_to_group);
     void print_file_tree(const bool& print_file_attributes);
-    void log_data(const uint64_t &sim_time_usec);
+    void log_data(const uint64_t &sim_step_count);
     void log_event(const std::string& full_group_path); // Adds one row to every event dataset in the group
 
     template<typename T>
@@ -44,7 +44,7 @@ public:
 
 private: 
     template<typename T>
-    std::unique_ptr<DatasetBase> create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, const double record_rate_hz);
+    std::unique_ptr<DatasetBase> create_dataset(const std::string& dataset_name, const std::string& full_group_path, const T& data_reference, uint64_t sim_steps_per_row);
 
     void create_file(const std::string& full_file_path);
     void open_file(); 
@@ -64,6 +64,7 @@ private:
     std::array<std::shared_ptr<DatasetBase>, LoggerConfig::max_event_dataset_number> event_datasets;
     std::size_t event_dataset_count = 0;
 
+    double sim_rate_hz;
     bool file_is_open; 
     std::string file_path;
     std::shared_ptr<H5::H5File> hdf5_file_ptr;

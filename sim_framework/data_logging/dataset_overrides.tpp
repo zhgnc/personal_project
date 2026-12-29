@@ -53,17 +53,16 @@ DatasetOverrides<T, buffer_length>::DatasetOverrides(const std::string& name,
                                                      const std::string& full_group_path,
                                                      std::shared_ptr<const T> data_pointer,
                                                      std::shared_ptr<H5::H5File> file,
-                                                     const double record_rate_hz)
+                                                     uint64_t steps_per_row)
 {
-    dataset_name    = name;
-    group_path      = full_group_path;
-    logging_rate    = record_rate_hz;
-    logging_dt_usec = static_cast<uint64_t>(sec2usec / logging_rate);
-    buffer_index    = 0;
-    hdf5_file_ptr   = file;
-    hdf5_data_type  = HDF5Type<T>::get();
-    data_ptr        = data_pointer;
-    group           = hdf5_file_ptr->openGroup(group_path);
+    dataset_name      = name;
+    group_path        = full_group_path;
+    sim_steps_per_row = steps_per_row;
+    buffer_index      = 0;
+    hdf5_file_ptr     = file;
+    hdf5_data_type    = HDF5Type<T>::get();
+    data_ptr          = data_pointer;
+    group             = hdf5_file_ptr->openGroup(group_path);
 }
 
 template<typename T, std::size_t buffer_length>
@@ -100,8 +99,8 @@ void DatasetOverrides<T, buffer_length>::create_dataset() {
 }
 
 template<typename T, std::size_t buffer_length>
-void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& current_sim_time_usec) {
-    if (current_sim_time_usec % logging_dt_usec != 0) {
+void DatasetOverrides<T, buffer_length>::log_if_needed(const uint64_t& sim_step_count) {
+    if (sim_step_count % sim_steps_per_row != 0) {
         return;
     }
 

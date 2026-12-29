@@ -28,10 +28,9 @@ def tlm_level(hdf5_path, app_name):
         return f[app_name].attrs.get("tlm_level", "off")
 
 
-# The recorder samples an app at every sim time that is a whole number of its tlm periods
+# The recorder samples an app once every whole number of sim steps, starting with the first
 def app_time_sec(f, app_name):
-    sim_time_sec  = f["/sim/current_sim_time_sec"][:]
-    sim_time_usec = f["/sim/current_sim_time_usec"][:]
-    tlm_dt_usec   = int(1e6 / f[app_name].attrs["tlm_rate_hz"])
+    sim_time_sec      = f["/sim/current_sim_time_sec"][:]
+    sim_steps_per_row = round(f["/sim"].attrs["sim_rate_hz"] / f[app_name].attrs["tlm_rate_hz"])
 
-    return sim_time_sec[sim_time_usec % tlm_dt_usec == 0]
+    return sim_time_sec[::sim_steps_per_row]

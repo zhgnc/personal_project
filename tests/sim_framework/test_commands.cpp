@@ -425,7 +425,7 @@ TEST(Commands, FullNamesMustFitInTheLog) {
     EXPECT_NO_THROW(registry->throw_if_errors());
 
     {
-        Logger logger(file_path);
+        Logger logger(file_path, 1.0);
         CommandLog command_log(logger, sim_time_sec);
         registry->attach_log(command_log);
         EXPECT_TRUE(registry->send_command(longest_full_name, args()));
@@ -476,7 +476,7 @@ TEST(Commands, LogsEveryCommandInOrder) {
     EveryTypeApp app("app", 2, "");
 
     {
-        Logger logger(file_path);
+        Logger logger(file_path, 1.0);
         CommandLog command_log(logger, sim_time_sec);
         std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
         add_app(*registry, gyro);
@@ -517,7 +517,7 @@ TEST(Commands, CommandThatThrowsIsNamedAndLogged) {
     double sim_time_sec   = 0.0;
 
     {
-        Logger logger(file_path);
+        Logger logger(file_path, 1.0);
         CommandLog command_log(logger, sim_time_sec);
         ThrowingApp app("app", 1, "");
         std::unique_ptr<CommandRegistry> registry = std::make_unique<CommandRegistry>();
@@ -541,7 +541,7 @@ TEST(Commands, FailedWriteNeverGoesPastTheBuffer) {
 
     {
         std::shared_ptr<H5::H5File> file = std::make_shared<H5::H5File>(file_path, H5F_ACC_TRUNC);
-        DatasetOverrides<double, 3> dataset("value", "/", std::shared_ptr<const double>(&value, [](const double*) {}), file, 1.0);
+        DatasetOverrides<double, 3> dataset("value", "/", std::shared_ptr<const double>(&value, [](const double*) {}), file, 1);
         dataset.create_dataset();
 
         for (value = 0.0; value < 3.0; value++) { dataset.log_value(); }
@@ -566,7 +566,7 @@ TEST(Commands, LogKeepsEveryRowPastTheBuffer) {
     std::size_t sent      = 2 * LoggerConfig::dataset_buffer_length + 7;
 
     {
-        Logger logger(file_path);
+        Logger logger(file_path, 1.0);
         CommandLog command_log(logger, sim_time_sec);
 
         for (std::size_t i = 0; i < sent; i++) {
@@ -600,7 +600,7 @@ TEST(Commands, EventDatasetsAreSeparateFromRateDatasets) {
     double other_event    = 3.0;
 
     {
-        Logger logger(file_path);
+        Logger logger(file_path, 1.0);
         logger.add_group("/rate");
         logger.add_group("/event");
         logger.add_group("/other");
@@ -609,8 +609,8 @@ TEST(Commands, EventDatasetsAreSeparateFromRateDatasets) {
         logger.add_event_dataset("value", "/other", other_event);
 
         logger.log_data(0);
-        logger.log_data(1000000);
-        logger.log_data(2000000);
+        logger.log_data(1);
+        logger.log_data(2);
         logger.log_event("/event");
         logger.log_event("/rate");
     }

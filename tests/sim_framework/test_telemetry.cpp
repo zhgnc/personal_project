@@ -210,7 +210,7 @@ TEST(Telemetry, AllChecks) {
         write_file("not_whole/empty.yaml", "input_mapping: []\napp_config: {}\n");
         std::string not_whole = run_error("not_whole", std::string("apps:\n") +
             entry("pub", "Publisher", "1", "5.0", "required", "3.0", "empty.yaml"), available_apps);
-        expect(contains(not_whole, "pub: tlm_rate_hz of 3 Hz (period 333333 usec) does not fit its execution_rate_hz of 5 Hz"),
+        expect(contains(not_whole, "pub: tlm_rate_hz of 3 Hz does not fit its execution_rate_hz of 5 Hz"),
                "a tlm_rate_hz that is not a whole number of app steps is rejected before the threads start");
     }
     {
@@ -225,8 +225,7 @@ TEST(Telemetry, AllChecks) {
         write_file("between_steps/empty.yaml", "input_mapping: []\napp_config: {}\n");
         std::string between_steps = run_error("between_steps", std::string("apps:\n") +
             entry("pub", "Publisher", "1", "2.5", "required", "1.0", "empty.yaml"), available_apps);
-        expect(contains(between_steps, "pub: tlm_rate_hz of 1 Hz (period 1000000 usec) does not fit its execution_rate_hz of 2.5 Hz "
-                                       "(period 400000 usec). The period must be a whole multiple of 400000 usec"),
+        expect(contains(between_steps, "pub: tlm_rate_hz of 1 Hz does not fit its execution_rate_hz of 2.5 Hz, because 2.5 / 1 is not a whole number"),
                "a tlm_rate_hz that fits the sim but lands between the app's steps is rejected");
         std::printf("      %s\n", between_steps.c_str());
     }
@@ -244,8 +243,7 @@ TEST(Telemetry, AllChecks) {
         std::string app_misfit = run_error("app_misfit", std::string("apps:\n") +
             entry("pub", "Publisher", "1", "3.0", "off", "1.0", "empty.yaml"), available_apps);
         expect(contains(app_fast, "pub: execution_rate_hz of 10 Hz is faster than the sim rate of 5 Hz") &&
-               contains(app_misfit, "pub: execution_rate_hz of 3 Hz (period 333333 usec) does not fit the sim rate of 5 Hz "
-                                    "(period 200000 usec). The period must be a whole multiple of 200000 usec"),
+               contains(app_misfit, "pub: execution_rate_hz of 3 Hz does not fit the sim rate of 5 Hz, because 5 / 3 is not a whole number"),
                "the same check rejects an app rate that is faster than, or does not fit, the sim rate");
         std::printf("      %s\n", app_misfit.c_str());
     }
