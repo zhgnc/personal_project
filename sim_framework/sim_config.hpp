@@ -14,7 +14,7 @@
 // This header sits at the framework root rather than inside a folder because
 // every part of the framework depends on it
 struct SimConfig {
-    static constexpr std::size_t max_app_number    = 50; // Apps in one simulation
+    static constexpr std::size_t max_app_number    = 50; // Apps in one simulation, counting Lua scripts and the built-in `sim` app
     static constexpr std::size_t max_thread_number = 32; // Monte Carlo worker threads
 
     static constexpr std::size_t max_port_number           = 512; // Declared ports per run, all apps
@@ -27,6 +27,8 @@ struct SimConfig {
 
     static constexpr std::size_t max_cmds_for_all_apps = 128; // Defined commands per run, all apps
     static constexpr std::size_t max_cmd_name_length   = 128; // Characters in 'app_name.command_name'
+
+    static constexpr int max_script_instructions_per_step = 10'000'000; // More than this without a wait() is an endless loop
 
     static std::string capacity_message(const std::string& what_exceeded_limit, const char* limit_name, std::size_t limit_value) {
         return what_exceeded_limit + " exceeds SimConfig::" + limit_name + " (" + std::to_string(limit_value) +

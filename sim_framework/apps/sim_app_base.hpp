@@ -1,16 +1,14 @@
 #ifndef SIM_APP_BASE_HPP
 #define SIM_APP_BASE_HPP
 
-// SimAppBase is the class every simulation app inherits from. An app wraps one
+// SimAppBase is the class every C++ simulation app inherits from. An app wraps one
 // model, tells the framework what data it needs and produces, and advances the
 // model each time its turn comes around.
 
+#include <cstdint>
 #include <string>
 
-#include "../sim_main_loop/sim_control.hpp"
-#include "../messaging/io_declarations.hpp"
-#include "../commands/command_declarations.hpp"
-#include "../config_parsing/config_declarations.hpp"
+#include "app_base.hpp"
 
 // Derived apps override the six virtuals below. Everything the framework does
 // to run an app lives in AppRunner, which apps never see.
@@ -32,31 +30,23 @@
 //
 // Apps are cloned for every Monte Carlo run, so an app must keep all of its
 // state in members. Anything shared between runs would break run isolation.
-class SimAppBase {
+class SimAppBase : public AppBase {
 public:
-    SimAppBase(std::string app_of_name,
-               int schedule_priority,
-               const std::string& path_to_config);
-
-    virtual ~SimAppBase() = default;
+    SimAppBase(std::string app_of_name, int schedule_priority, const std::string& path_to_config)
+        : AppBase(app_of_name, schedule_priority, path_to_config) {}
 
     // Virtual functions user defines
-    virtual void configure_model(ConfigDeclarations& config) = 0;
-    virtual void declare_io(IoDeclarations& io) = 0;
-    virtual void declare_commands(CommandDeclarations& cmd) = 0;
-    virtual void initialize(SimControl& sim_ctrl) = 0;
-    virtual void step(SimControl& sim_ctrl) = 0;
-    virtual void teardown(SimControl& sim_ctrl) = 0;
-
-    // Getters for class variables
-    const std::string& name() const { return app_name; }
-    int priority() const { return app_priority; }
-    const std::string& config_file() const { return config_path; }
+    void configure_model(ConfigDeclarations& config) override = 0;
+    void declare_io(IoDeclarations& io)              override = 0;
+    void declare_commands(CommandDeclarations& cmd)  override = 0;
+    void initialize(SimControl& sim_ctrl)            override = 0;
+    void step(SimControl& sim_ctrl)                  override = 0;
+    void teardown(SimControl& sim_ctrl)              override = 0;
 
 private:
-    std::string config_path;
-    int app_priority;
-    std::string app_name;
+    // `final` stops an app from overriding these because these feature are only used by lua scripts
+    void check_script(ErrorReport&) const final {}
+    void start_script(CommandRegistry&, const IoRegistry&, const double&, uint64_t) final {}
 };
 
 #endif

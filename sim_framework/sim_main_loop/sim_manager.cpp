@@ -1,5 +1,8 @@
 #include "sim_manager.hpp"
 
+#include "../lua_scripts/lua_script_app.hpp"
+#include "../utilities/describe_exception.hpp"
+
 SimManager::SimManager(const std::string& path_to_sim_config, const AppClassList& available_apps) {
     YAML::Node config = load_yaml_file(path_to_sim_config);
 
@@ -154,7 +157,11 @@ void SimManager::load_app_config_files() {
     ErrorReport disabled_app_report;
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
+
+        if (app_prototypes[i].tlm.class_name == LuaScriptApp::class_name) { // Scripts have no config file
+            continue;
+        }
 
         ConnectionYamlParser parser(app.name(), app.config_file());
         AppConnections app_connections = parser.parse_input_mapping();
@@ -208,6 +215,7 @@ void SimManager::validate_apps() {
     validate_rates();
     validate_io();
     validate_commands();
+    validate_scripts();
 }
 
 void SimManager::validate_rates() {
@@ -223,7 +231,7 @@ void SimManager::validate_io() {
     std::unique_ptr<IoRegistry> io_registry = std::make_unique<IoRegistry>();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
 
         io_registry->add_app(app.name());
 
@@ -252,7 +260,7 @@ void SimManager::validate_commands() {
     std::unique_ptr<CommandRegistry> command_registry = std::make_unique<CommandRegistry>();
 
     for (std::size_t i = 0; i < app_count; i++) {
-        SimAppBase& app = *app_prototypes[i].prototype;
+        AppBase& app = *app_prototypes[i].prototype;
 
         command_registry->add_app(app.name());
 
@@ -265,6 +273,16 @@ void SimManager::validate_commands() {
     if (print_app_cmds == true) {
         std::cout << command_registry->command_report() << "\n";
     }
+}
+
+void SimManager::validate_scripts() {
+    ErrorReport script_report;
+
+    for (std::size_t i = 0; i < app_count; i++) {
+        app_prototypes[i].prototype->check_script(script_report);
+    }
+
+    script_report.throw_if_errors("[LUA SCRIPTS] Script problems:");
 }
 
 // Worker function executed by each thread in the pool. Each worker claims 
@@ -286,16 +304,17 @@ void SimManager::thread_job() {
 
         } // mutex is automatically unlocked here because std::lock_guard goes out of scope
 
-        // An exception that leaves a thread ends the whole program, so a run that fails is
-        // recorded here and the other runs carry on. H5::Exception is not a std::exception
+        // An exception that leaves a thread ends the whole program, so a failed run is
+        // recorded here and the other runs carry on
         try {
-            record_run_stats(execute_single_run(run_number));
-        } catch (const H5::Exception& exception) {
-            record_failed_run(run_number, "HDF5 error in " + exception.getFuncName() + ": " + exception.getDetailMsg());
-        } catch (const std::exception& exception) {
-            record_failed_run(run_number, exception.what());
+            SimRunStats run_stats = execute_single_run(run_number);
+            record_run_stats(run_stats);
+
+            if (run_stats.stop_reason == StopReason::LuaScriptFailure) {
+                record_failed_run(run_number, stop_reason_to_string(run_stats.stop_reason) + " in " + run_stats.stop_message);
+            }
         } catch (...) {
-            record_failed_run(run_number, "Unknown exception");
+            record_failed_run(run_number, describe_exception());
         }
     }
 }

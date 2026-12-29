@@ -50,6 +50,16 @@ ExternalProject_Add(yaml-cpp
                                -DYAML_CPP_BUILD_CONTRIB=OFF
 )
 
+ExternalProject_Add(lua
+    URL                        ${SIM_LUA_URL}
+    URL_HASH                   SHA256=${SIM_LUA_SHA256}
+    DOWNLOAD_DIR               ${SIM_DEPS_DOWNLOAD_DIR}
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    PATCH_COMMAND              ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_LIST_DIR}/lua/CMakeLists.txt <SOURCE_DIR>/CMakeLists.txt
+    CMAKE_ARGS                 ${common_args}
+                               -DSIM_LUA_VERSION=${SIM_LUA_VERSION}
+)
+
 ExternalProject_Add(googletest
     URL                        ${SIM_GTEST_URL}
     URL_HASH                   SHA256=${SIM_GTEST_SHA256}

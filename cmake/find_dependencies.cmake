@@ -14,16 +14,19 @@ list(PREPEND CMAKE_PREFIX_PATH "${SIM_DEPS_PREFIX}")
 macro(sim_find_dependencies mode)
     find_package(hdf5     ${SIM_HDF5_VERSION}     EXACT CONFIG ${mode} COMPONENTS static C CXX)
     find_package(yaml-cpp ${SIM_YAML_CPP_VERSION} EXACT CONFIG ${mode})
+    find_package(Lua      ${SIM_LUA_VERSION}      EXACT CONFIG ${mode})
     find_package(GTest    ${SIM_GTEST_VERSION}    EXACT CONFIG ${mode})
     find_package(Eigen3   ${SIM_EIGEN_VERSION}    EXACT CONFIG ${mode})
 endmacro()
 
 sim_find_dependencies(QUIET)
 
-if(NOT (hdf5_FOUND AND yaml-cpp_FOUND AND GTest_FOUND AND Eigen3_FOUND))
+if(NOT (hdf5_FOUND AND yaml-cpp_FOUND AND Lua_FOUND AND GTest_FOUND AND Eigen3_FOUND))
     message(STATUS "Building the pinned third party libraries into ${SIM_DEPS_PREFIX} (first configure only, a few minutes)")
 
-    set(deps_build_dir "${PROJECT_SOURCE_DIR}/.deps/build")
+    # Beside the installed libraries, so Windows and the container never use each other's build
+    cmake_path(GET SIM_DEPS_PREFIX PARENT_PATH deps_folder)
+    set(deps_build_dir "${deps_folder}/build")
     cmake_host_system_information(RESULT core_count QUERY NUMBER_OF_LOGICAL_CORES)
 
     execute_process(

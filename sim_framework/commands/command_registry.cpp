@@ -5,6 +5,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "../utilities/describe_exception.hpp"
+
 void CommandRegistry::add_app(const std::string& app_name) {
     bool app_storage_is_full = declared_app_count >= SimConfig::max_app_number;
 
@@ -42,12 +44,12 @@ bool CommandRegistry::send_command(const std::string& full_name, const CommandAr
 
     try {
         command_was_accepted = record.command_code(arguments); // User defined code
-    } catch (const std::exception& exception) {
+    } catch (...) {
         if (command_log != nullptr) {
             command_log->record_failure(full_name);
         }
 
-        throw std::runtime_error("[COMMANDS] Command '" + full_name + "' failed: " + exception.what());
+        throw std::runtime_error("[COMMANDS] Command '" + full_name + "' failed: " + describe_exception());
     }
 
     if (command_log != nullptr) {
@@ -62,32 +64,53 @@ std::string CommandRegistry::check_command(const std::string& full_name, const C
         return "Command '" + full_name + "' was sent after the run ended";
     }
 
-    std::size_t command_index  = find_command_index(full_name);
-    bool command_was_not_found = command_index == command_record_count;
+    std::string error = check_argument_count(full_name, arguments.values.size());
 
-    if (command_was_not_found == true) {
+    for (std::size_t i = 0; i < arguments.values.size() && error.empty() == true; i++) {
+        error = check_argument(full_name, i, arguments.values[i]);
+    }
+
+    return error;
+}
+
+bool CommandRegistry::has_command(const std::string& full_name) const {
+    return find_command_index(full_name) != command_record_count;
+}
+
+std::size_t CommandRegistry::argument_count(const std::string& full_name) const {
+    if (has_command(full_name) == false) {
+        return 0;
+    }
+
+    return command_records[find_command_index(full_name)].argument_types.size();
+}
+
+std::string CommandRegistry::check_argument_count(const std::string& full_name, std::size_t sent_argument_count) const {
+    if (has_command(full_name) == false) {
         return unknown_command_message(full_name);
     }
 
-    const CommandRecord& record = command_records[command_index];
-
-    if (arguments.values.size() != record.argument_types.size()) {
-        return signature_of(record) + " takes " + std::to_string(record.argument_types.size()) + " argument(s), got " +
-               std::to_string(arguments.values.size());
-    }
-
-    for (std::size_t i = 0; i < record.argument_types.size(); i++) {
-        std::string argument_error = check_argument(record.argument_types[i], arguments.values[i]);
-
-        if (argument_error.empty() == false) {
-            return signature_of(record) + ": Argument " + std::to_string(i + 1) + " must be " + argument_error;
-        }
+    if (sent_argument_count != argument_count(full_name)) {
+        return signature_of(command_records[find_command_index(full_name)]) + " takes " + std::to_string(argument_count(full_name)) +
+               " argument(s), got " + std::to_string(sent_argument_count);
     }
 
     return "";
 }
 
-std::string CommandRegistry::check_argument(const CommandArgumentType& type, const CommandValue& value) {
+// check_argument_count() has already passed
+std::string CommandRegistry::check_argument(const std::string& full_name, std::size_t argument_index, const CommandValue& value) const {
+    const CommandRecord& record = command_records[find_command_index(full_name)];
+    std::string value_error     = check_value(record.argument_types[argument_index], value);
+
+    if (value_error.empty() == true) {
+        return "";
+    }
+
+    return signature_of(record) + ": Argument " + std::to_string(argument_index + 1) + " must be " + value_error;
+}
+
+std::string CommandRegistry::check_value(const CommandArgumentType& type, const CommandValue& value) {
     bool kind_matches  = value.is_bool == type.is_bool;
     bool shape_matches = value.rows == type.rows && value.columns == type.columns;
 

@@ -21,7 +21,8 @@ enum class StopReason {
     NumericalFailure          = 5,
     ConvergenceFailure        = 6,   
     ViolatedConstraint        = 7,  
-    NotSpecified              = 8             
+    LuaScriptFailure          = 8,
+    NotSpecified              = 9
 };
 
 inline std::string stop_reason_to_string(StopReason reason) {
@@ -34,6 +35,7 @@ inline std::string stop_reason_to_string(StopReason reason) {
         case StopReason::NumericalFailure:          return "Numerical Failure";
         case StopReason::ConvergenceFailure:        return "Convergence Failure";
         case StopReason::ViolatedConstraint:        return "Violated Constraint";
+        case StopReason::LuaScriptFailure:          return "Lua Script Failure";
         case StopReason::NotSpecified:              return "Not Specified";
         default:                                    return "Error Reporting StopReason Enum!";
     }

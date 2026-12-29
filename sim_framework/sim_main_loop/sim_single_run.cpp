@@ -2,6 +2,8 @@
 
 #include <format>
 
+#include "../lua_scripts/lua_script_app.hpp"
+
 SimSingleRun::SimSingleRun(SimSingleRunConfig&& config_data) {
     print_hdf5_file_tree   = config_data.print_hdf5_file_tree;
     print_file_attributes  = config_data.print_file_attributes;
@@ -88,11 +90,14 @@ void SimSingleRun::setup() {
                                                   sim_port.sim_step_count);
 
     for (std::size_t i = 0; i < app_count; i++) {
-        app_runners[i].configure_app(initial_seed, run_number);
+        if (tlm_settings[i].class_name != LuaScriptApp::class_name) { // Scripts have no config file
+            app_runners[i].configure_app(initial_seed, run_number);
+        }
     }
 
     setup_io();
     setup_commands();
+    setup_lua_scripts();
 
     Recorder::configure(*logger, *io_registry, tlm_settings);
 
@@ -153,6 +158,15 @@ void SimSingleRun::setup_commands() {
 
     command_log = std::make_unique<CommandLog>(*logger, sim_port.sim_time_sec);
     command_registry->attach_log(*command_log);
+}
+
+
+
+// Scripts can use every app's commands and telemetry, so they are set up last
+void SimSingleRun::setup_lua_scripts() {
+    for (std::size_t i = 0; i < app_count; i++) {
+        apps[i]->start_script(*command_registry, *io_registry, sim_port.sim_time_sec, run_number);
+    }
 }
 
 

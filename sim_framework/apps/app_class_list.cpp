@@ -2,13 +2,18 @@
 
 #include <stdexcept>
 
+#include "../lua_scripts/lua_script_app.hpp"
+
 AppClassList::AppClassList(std::initializer_list<AppClassFactory> listed_classes) {
-    bool too_many_classes = listed_classes.size() > SimConfig::max_app_number;
+    bool too_many_classes = listed_classes.size() >= SimConfig::max_app_number;
 
     if (too_many_classes == true) {
         throw std::logic_error(SimConfig::capacity_message("[AppClassList] Number of app classes",
                                                            "max_app_number", SimConfig::max_app_number));
     }
+
+    factories[0] = AppClassFactory{LuaScriptApp::class_name, build_app_prototype<LuaScriptApp>}; // Every project can run Lua scripts
+    count        = 1;
 
     for (const AppClassFactory& factory : listed_classes) {
         if (is_listed(factory.class_name) == true) {
