@@ -1,25 +1,38 @@
 name: Personal Project Pipeline
 
 on:
-  push:
-    branches:
-      - '**'   # Runs on push to any branch
+  pull_request:
+    branches: [develop, main]
+  push: # Also when a PR is merged
+    branches: [develop, main]
 
 permissions:
-  actions: write
+  contents: read
 
 jobs:
   # --------------------------------------
-  # Create placeholder
+  # Build everything and run the unit tests
   # --------------------------------------
-  placeholder_job:
-    runs-on: windows-latest
+  unit_tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # GitHub saves each step of the Dockerfile and only runs one again when its files change
+      - name: Build the Docker image
+        uses: docker/build-push-action@v7
         with:
-          fetch-depth: 0
-      - name: Do nothing
-        shell: bash
-        run: |
-          echo
+          context: .
+          file: docker/Dockerfile
+          tags: sim_image
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha
+
+      - name: Build the code and run the unit tests
+        run: docker run --rm -v "$PWD":/workspace -w /workspace sim_image ./tests/run_unit_tests.sh
