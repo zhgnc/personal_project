@@ -12,7 +12,7 @@
 
 #include <yaml-cpp/yaml.h>
 
-#include "../../messaging/error_report.hpp"
+#include "../error_report.hpp"
 #include "../name_rules.hpp"
 #include "yaml_utilities.hpp"
 

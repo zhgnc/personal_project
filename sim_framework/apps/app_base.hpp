@@ -10,7 +10,7 @@
 #include <string>
 
 #include "../sim_main_loop/sim_control.hpp"
-#include "../messaging/error_report.hpp"
+#include "../utilities/error_report.hpp"
 #include "../messaging/io_declarations.hpp"
 #include "../commands/command_declarations.hpp"
 #include "../config_parsing/config_declarations.hpp"
@@ -30,7 +30,7 @@ public:
     virtual void teardown(SimControl& sim_ctrl) = 0;
 
     // Only LuaScriptApp does anything with these
-    virtual void check_script(ErrorReport&) const {}
+    virtual void check_script(const CommandRegistry&, const IoRegistry&, ErrorReport&) const {}
     virtual void start_script(CommandRegistry&, const IoRegistry&, const double&, uint64_t) {}
 
     // Getters for class variables

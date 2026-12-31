@@ -52,7 +52,15 @@
 //
 //   end_sim("AfterCycle", "ReachedEndObjective", "the filter converged")
 //
-// Any Lua error ends the run with StopReason::LuaScriptFailure and the file and line.
+// Scripts can share functions through a file that is not in the manifest. require("helpers") runs
+// helpers.lua from the script's folder and gives back what it returns, and require("modes.safe")
+// uses modes/safe.lua. The functions in it can wait, but the file cannot wait while it is loading.
+//
+// Lua's math, string, table, utf8 and coroutine libraries are always there, e.g. math.sqrt(2).
+// os, io and debug are not, and neither is math.random, so that every run can be repeated.
+//
+// Any Lua error ends the run with StopReason::LuaScriptFailure and the file and line. See
+// lua_script.hpp for what is checked before the sim starts.
 
 #include <cstdint>
 #include <memory>
@@ -71,7 +79,7 @@ public:
     LuaScriptApp(const LuaScriptApp& other); // Used to create independent lua file instances for every run 
     ~LuaScriptApp() override;
 
-    void check_script(ErrorReport& report) const override;
+    void check_script(const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const override;
     void start_script(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number) override;
 
     // Overriding AppBase capabilities with nothing since the Lua scripts only need check_script and start_script

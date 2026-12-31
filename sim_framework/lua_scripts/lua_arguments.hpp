@@ -26,6 +26,7 @@ public:
     void clear();
     std::string add(lua_State* L, int stack_index); // Empty, or what is wrong with the value
     CommandArguments sent() const { return {{values.get(), value_count}}; }
+    const CommandValue& last_value() const { return values[value_count - 1]; }
 
 private:
     std::string add_list(lua_State* L, int stack_index, CommandValue& value);

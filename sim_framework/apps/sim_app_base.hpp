@@ -45,7 +45,7 @@ public:
 
 private:
     // `final` stops an app from overriding these because these feature are only used by lua scripts
-    void check_script(ErrorReport&) const final {}
+    void check_script(const CommandRegistry&, const IoRegistry&, ErrorReport&) const final {}
     void start_script(CommandRegistry&, const IoRegistry&, const double&, uint64_t) final {}
 };
 

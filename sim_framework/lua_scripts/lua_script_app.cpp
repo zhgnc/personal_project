@@ -13,8 +13,8 @@ LuaScriptApp::LuaScriptApp(const LuaScriptApp& other) : AppBase(other), script(o
 
 LuaScriptApp::~LuaScriptApp() = default;
 
-void LuaScriptApp::check_script(ErrorReport& report) const {
-    script->check(report);
+void LuaScriptApp::check_script(const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const {
+    script->check(command_registry, io_registry, report);
 }
 
 void LuaScriptApp::start_script(CommandRegistry& command_registry, const IoRegistry& io_registry, const double& sim_time_sec, uint64_t run_number) {

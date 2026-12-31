@@ -1,6 +1,5 @@
 #include "lua_script_run.hpp"
 
-#include <cmath>
 #include <iostream>
 
 #include "../utilities/console_mutex.hpp"
@@ -14,7 +13,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     io_registry  = &telemetry_registry;
     sim_time_sec = &current_sim_time_sec;
     run_number   = current_run_number;
-    main_state   = make_lua_state();
+    main_state   = make_script_state();
 
     lua_State* L = main_state.get();
 
@@ -22,13 +21,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     *static_cast<LuaScriptRun**>(lua_getextraspace(L)) = this;
     lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, instructions_per_check);
 
-    open_libraries();
-    lua_register(L, "cmd",          cmd);
-    lua_register(L, "cmd_sim_time", cmd_sim_time);
-    lua_register(L, "get_tlm",      get_tlm);
-    lua_register(L, "wait",         wait);
-    lua_register(L, "end_sim",      end_sim);
-    lua_register(L, "print",        print);
+    add_required_files(script_to_run);
 
     script = lua_newthread(L);
 
@@ -37,10 +30,24 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     start_from_the_top();
 }
 
-void LuaScriptRun::open_libraries() {
-    lua_State* L = main_state.get();
+std::unique_ptr<lua_State, LuaStateCloser> LuaScriptRun::make_script_state() {
+    std::unique_ptr<lua_State, LuaStateCloser> state = make_lua_state();
+    lua_State* L = state.get();
 
+    open_libraries(L);
+    lua_register(L, "cmd",          cmd);
+    lua_register(L, "cmd_sim_time", cmd_sim_time);
+    lua_register(L, "get_tlm",      get_tlm);
+    lua_register(L, "wait",         wait);
+    lua_register(L, "end_sim",      end_sim);
+    lua_register(L, "print",        print);
+
+    return state;
+}
+
+void LuaScriptRun::open_libraries(lua_State* L) {
     luaL_requiref(L, LUA_GNAME,       luaopen_base,      1);
+    luaL_requiref(L, LUA_LOADLIBNAME, luaopen_package,   1);
     luaL_requiref(L, LUA_COLIBNAME,   luaopen_coroutine, 1);
     luaL_requiref(L, LUA_TABLIBNAME,  luaopen_table,     1);
     luaL_requiref(L, LUA_STRLIBNAME,  luaopen_string,    1);
@@ -54,7 +61,7 @@ void LuaScriptRun::open_libraries() {
 
     lua_settop(L, 0);
 
-    for (const char* name : {"load", "loadfile", "dofile", "xpcall"}) {
+    for (const char* name : {"load", "loadfile", "dofile", "xpcall", "package"}) {
         lua_pushnil(L);
         lua_setglobal(L, name);
     }
@@ -62,6 +69,22 @@ void LuaScriptRun::open_libraries() {
     lua_getglobal(L, "setmetatable");
     lua_pushcclosure(L, setmetatable, 1);
     lua_setglobal(L, "setmetatable");
+}
+
+// require() finds the files here by name, so it never looks on the disk
+void LuaScriptRun::add_required_files(const LuaScript& script_to_run) {
+    lua_State* L = main_state.get();
+
+    luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_PRELOAD_TABLE);
+
+    for (std::size_t i = 1; i < script_to_run.file_count(); i++) {
+        const LuaFile& file = script_to_run.file_at(i);
+
+        luaL_loadbufferx(L, file.text.data(), file.text.size(), ("@" + file.label).c_str(), "t");
+        lua_setfield(L, -2, file.module_name.c_str());
+    }
+
+    lua_pop(L, 1);
 }
 
 // The script's function stays at the bottom of its stack, so that it can run again
@@ -173,7 +196,7 @@ int LuaScriptRun::wait(lua_State* L) {
 
 int LuaScriptRun::end_sim(lua_State* L) {
     const char* type_name    = luaL_checkstring(L, 1);
-    const char* reason_name  = luaL_optstring(L, 2, "NotSpecified");
+    const char* reason_name  = luaL_optstring(L, 2, default_stop_reason);
     const char* stop_message = luaL_optstring(L, 3, "None Provided");
 
     run_of(L).request_stop(type_name, reason_name, stop_message);
@@ -235,9 +258,7 @@ LuaScriptRun& LuaScriptRun::run_of(lua_State* L) {
 double LuaScriptRun::take_seconds(lua_State* L) {
     double seconds = luaL_checknumber(L, 1);
 
-    bool is_a_time = std::abs(seconds) < 1e12; // Also false for NaN
-
-    if (is_a_time == false) {
+    if (is_a_time(seconds) == false) {
         luaL_error(L, "%f is not a time in seconds", seconds);
     }
 
@@ -379,48 +400,61 @@ void LuaScriptRun::stop_endless_step(lua_State* L, lua_Debug*) {
     lua_error(L);
 }
 
+std::string LuaScriptRun::find_stop(const std::string& type_name, const std::string& reason_name, StopType& type_out, StopReason& reason_out) {
+    const StopTypeName* type     = nullptr;
+    const StopReasonName* reason = nullptr;
+    std::string type_names;
+    std::string reason_names;
+
+    for (const StopTypeName& listed : stop_types) {
+        type_names += std::string(" ") + listed.name;
+
+        if (listed.name == type_name) {
+            type = &listed;
+        }
+    }
+
+    for (const StopReasonName& listed : stop_reasons) {
+        reason_names += std::string(" ") + listed.name;
+
+        if (listed.name == reason_name) {
+            reason = &listed;
+        }
+    }
+
+    if (type == nullptr) {
+        return "end_sim() has no stop type '" + type_name + "' (choose from:" + type_names + ")";
+    }
+
+    if (reason == nullptr) {
+        return "end_sim() has no stop reason '" + reason_name + "' (choose from:" + reason_names + ")";
+    }
+
+    type_out   = type->type;
+    reason_out = reason->reason;
+
+    return "";
+}
+
 void LuaScriptRun::request_stop(const char* type_name, const char* reason_name, const char* stop_message) {
     message.clear();
 
     try {
-        const StopTypeName* type     = nullptr;
-        const StopReasonName* reason = nullptr;
-        std::string type_names;
-        std::string reason_names;
+        StopType type;
+        StopReason reason;
+        message = find_stop(type_name, reason_name, type, reason);
 
-        for (const StopTypeName& listed : stop_types) {
-            type_names += std::string(" ") + listed.name;
-
-            if (std::string(listed.name) == type_name) {
-                type = &listed;
-            }
-        }
-
-        for (const StopReasonName& listed : stop_reasons) {
-            reason_names += std::string(" ") + listed.name;
-
-            if (std::string(listed.name) == reason_name) {
-                reason = &listed;
-            }
-        }
-
-        if (type == nullptr) {
-            message = std::string("end_sim() has no stop type '") + type_name + "' (choose from:" + type_names + ")";
-            return;
-        }
-
-        if (reason == nullptr) {
-            message = std::string("end_sim() has no stop reason '") + reason_name + "' (choose from:" + reason_names + ")";
+        if (message.empty() == false) {
             return;
         }
 
         std::string full_message = stop_message;
 
-        if (reason->reason == StopReason::LuaScriptFailure) {
+        if (reason == StopReason::LuaScriptFailure) {
             full_message = app_name + ": " + stop_message; // Like the message of a Lua error
         }
 
-        sim_ctrl->end_sim(type->type, reason->reason, full_message);
+        sim_ctrl->end_sim(type, reason, full_message);
     } catch (...) {
         message = describe_exception();
     }

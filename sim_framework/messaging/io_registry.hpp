@@ -32,7 +32,7 @@
 #include "port_type_name.hpp"
 #include "input_scaling.hpp"
 #include "port_matching.hpp"
-#include "error_report.hpp"
+#include "../utilities/error_report.hpp"
 #include "io_report.hpp"
 
 // Owns all port declarations and connections for one simulation run. One

@@ -36,9 +36,9 @@ private:
     bool app_is_disabled(const std::string& app_name) const;
     void validate_apps();
     void validate_rates();
-    void validate_io();
-    void validate_commands();
-    void validate_scripts();
+    void validate_io(IoRegistry& io_registry);
+    void validate_commands(CommandRegistry& command_registry);
+    void validate_scripts(const CommandRegistry& command_registry, const IoRegistry& io_registry);
     void run_monte_carlo_batch();
     static bool compare_by_priority(const SimAppPrototype& app_A, const SimAppPrototype& app_B);
     void thread_job();

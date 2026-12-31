@@ -29,6 +29,7 @@ public:
 class ErrorReport {
 public:
     void record_error(const std::string& message);
+    void record_errors_of(const ErrorReport& other);
 
     bool has_errors() const { return total_error_count > 0; }
 
