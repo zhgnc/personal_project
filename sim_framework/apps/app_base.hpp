@@ -10,7 +10,7 @@
 #include <string>
 
 #include "../sim_main_loop/sim_control.hpp"
-#include "../messaging/error_report.hpp"
+#include "../utilities/error_report.hpp"
 #include "../messaging/io_declarations.hpp"
 #include "../commands/command_declarations.hpp"
 #include "../config_parsing/config_declarations.hpp"

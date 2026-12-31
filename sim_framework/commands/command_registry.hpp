@@ -20,7 +20,7 @@
 
 #include "command_argument.hpp"
 #include "command_data.hpp"
-#include "../messaging/error_report.hpp"
+#include "../utilities/error_report.hpp"
 #include "../sim_config.hpp"
 #include "../telemetry/command_log.hpp"
 #include "../utilities/name_rules.hpp"

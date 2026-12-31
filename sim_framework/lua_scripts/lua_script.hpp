@@ -27,7 +27,7 @@
 #include <string_view>
 
 #include "../commands/command_registry.hpp"
-#include "../messaging/error_report.hpp"
+#include "../utilities/error_report.hpp"
 #include "../messaging/io_registry.hpp"
 #include "../sim_config.hpp"
 #include "lua_tokenizer.hpp"
