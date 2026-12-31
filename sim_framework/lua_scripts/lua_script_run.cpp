@@ -1,6 +1,5 @@
 #include "lua_script_run.hpp"
 
-#include <cmath>
 #include <iostream>
 
 #include "../utilities/console_mutex.hpp"
@@ -14,7 +13,7 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     io_registry  = &telemetry_registry;
     sim_time_sec = &current_sim_time_sec;
     run_number   = current_run_number;
-    main_state   = make_lua_state();
+    main_state   = make_script_state();
 
     lua_State* L = main_state.get();
 
@@ -22,13 +21,6 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     *static_cast<LuaScriptRun**>(lua_getextraspace(L)) = this;
     lua_sethook(L, stop_endless_step, LUA_MASKCOUNT, instructions_per_check);
 
-    open_libraries();
-    lua_register(L, "cmd",          cmd);
-    lua_register(L, "cmd_sim_time", cmd_sim_time);
-    lua_register(L, "get_tlm",      get_tlm);
-    lua_register(L, "wait",         wait);
-    lua_register(L, "end_sim",      end_sim);
-    lua_register(L, "print",        print);
     add_required_files(script_to_run);
 
     script = lua_newthread(L);
@@ -38,9 +30,22 @@ LuaScriptRun::LuaScriptRun(const LuaScript& script_to_run, const std::string& sc
     start_from_the_top();
 }
 
-void LuaScriptRun::open_libraries() {
-    lua_State* L = main_state.get();
+std::unique_ptr<lua_State, LuaStateCloser> LuaScriptRun::make_script_state() {
+    std::unique_ptr<lua_State, LuaStateCloser> state = make_lua_state();
+    lua_State* L = state.get();
 
+    open_libraries(L);
+    lua_register(L, "cmd",          cmd);
+    lua_register(L, "cmd_sim_time", cmd_sim_time);
+    lua_register(L, "get_tlm",      get_tlm);
+    lua_register(L, "wait",         wait);
+    lua_register(L, "end_sim",      end_sim);
+    lua_register(L, "print",        print);
+
+    return state;
+}
+
+void LuaScriptRun::open_libraries(lua_State* L) {
     luaL_requiref(L, LUA_GNAME,       luaopen_base,      1);
     luaL_requiref(L, LUA_LOADLIBNAME, luaopen_package,   1);
     luaL_requiref(L, LUA_COLIBNAME,   luaopen_coroutine, 1);
@@ -253,9 +258,7 @@ LuaScriptRun& LuaScriptRun::run_of(lua_State* L) {
 double LuaScriptRun::take_seconds(lua_State* L) {
     double seconds = luaL_checknumber(L, 1);
 
-    bool is_a_time = std::abs(seconds) < 1e12; // Also false for NaN
-
-    if (is_a_time == false) {
+    if (is_a_time(seconds) == false) {
         luaL_error(L, "%f is not a time in seconds", seconds);
     }
 

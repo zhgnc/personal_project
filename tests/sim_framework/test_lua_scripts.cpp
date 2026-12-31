@@ -78,9 +78,10 @@ struct SimResult {
     std::string file(int run = 1) const { return folder + std::format("/out/lua_RUN_{:05}.hdf5", run); }
 };
 
-// Two sensors, 'gyro' and 'imu', and one LuaScriptApp for every .lua file, except in a subfolder or named '_helper'.
-// Scripts step before the sensors unless their name starts with 'late'. A script without a return gets return 'done'.
-// The sim starts at 0 seconds
+// Writes a sim and runs it from 0 seconds. It has two sensors, 'gyro' and 'imu', with priorities 101 and 102, and a
+// LuaScriptApp for every .lua file, except in a subfolder or named '_helper'. The scripts get priorities 1, 2, 3, ... or,
+// when their name starts with 'late', 201 and up, so that tests can have scripts on both sides of the sensors.
+// A script without a return gets return 'done'
 static SimResult run_sim(const std::string& name, const std::map<std::string, std::string>& scripts, int runs = 1,
                          double script_rate_hz = 5.0, double sim_rate_hz = 5.0, double stop_time_sec = 2.0) {
     SimResult result;
@@ -370,6 +371,14 @@ TEST(LuaScripts, ScriptsShareFilesWithRequire) {
     }
 }
 
+static std::string read_sim_attribute(const std::string& file_path, const std::string& name) {
+    H5::H5File file(file_path, H5F_ACC_RDONLY);
+    H5::Attribute attribute = file.openGroup("/sim").openAttribute(name);
+    std::string text;
+    attribute.read(attribute.getStrType(), text);
+    return text;
+}
+
 // ---- Problems before the sim ----
 
 TEST(LuaScripts, OtherAppsNeedAConfigFile) {
@@ -434,15 +443,58 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
         {"cmd(name)",                              "script.lua:2: The name must be written in quotes, as cmd(\"app_name.command_name\", ...)"},
         {"cmd('gyro.' .. 'reset')",                "The name must be written in quotes"},
         {"cmd()",                                  "The name must be written in quotes"},
+        {"cmd('gyro.set_noise', 0 / 0)",           "Argument 1 must be double, got "},
+        {"cmd('gyro.set_noise', 1 // 0)",          "script.lua:2: Argument 1 of 'gyro.set_noise' has no value: 1 // 0"},
+        {"cmd('gyro.set_count', 1e10)",            "script.lua:2: gyro.set_count(int32_t): Argument 1 must be int32_t, got "},
+        {"cmd('gyro.set_noise', x, y == 'a')",     "gyro.set_noise(double) takes 1 argument(s), got 2"},
+        {"cmd('gyro.set_noise', x, not f())",      "gyro.set_noise(double) takes 1 argument(s), got 2"},
+        {"cmd('gyro.set_noise', x, {y})",          "gyro.set_noise(double) takes 1 argument(s), got 2"},
+        {"x = 'x' .. cmd('a.b')",                  "script.lua:2: There is no command 'a.b'"},
+        {"goto cmd ::cmd:: cmd('a.b')",            "script.lua:2: There is no command 'a.b'"},
+        {"cmd = 5",                                "script.lua:2: 'cmd' is already the name of a sim function"},
+        {"x, cmd = 1, print",                      "script.lua:2: 'cmd' is already the name of a sim function"},
+        {"local function cmd() end",               "script.lua:2: 'cmd' is already the name of a sim function"},
+        {"for _, cmd in pairs({}) do end",         "script.lua:2: 'cmd' is already the name of a sim function"},
+        {"local function log(cmd) end",            "script.lua:2: 'cmd' can only be called directly, as cmd(\"app_name.command_name\", ...), so that it can be checked. "
+                                                   "Nothing else can have this name"},
         {"cmd_sim_time('gyro.reset')",             "cmd_sim_time() takes a sim time in seconds first, got 'gyro.reset'"},
         {"cmd_sim_time(5.0)",                      "The name must be written in quotes, as cmd_sim_time(sim_time_sec, \"app_name.command_name\", ...)"},
         {"cmd_sim_time({}, 'gyro.reset')",         "cmd_sim_time() takes a sim time in seconds first, got {}"},
         {"cmd_sim_time(x, 'gyro.rest')",           "script.lua:2: There is no command 'gyro.rest'"},
+        {"cmd_sim_time()",                         "The name must be written in quotes, as cmd_sim_time("},
+        {"cmd_sim_time(nil, 'gyro.reset')",        "cmd_sim_time() takes a sim time in seconds first, got nil"},
+        {"cmd_sim_time(true, 'gyro.reset')",       "cmd_sim_time() takes a sim time in seconds first, got true"},
+        {"cmd_sim_time(1 / 0, 'gyro.reset')",      "script.lua:2: 1 / 0 is not a time in seconds"},
+        {"cmd_sim_time(0 / 0, 'gyro.reset')",      "script.lua:2: 0 / 0 is not a time in seconds"},
+        {"cmd_sim_time(1e12, 'gyro.reset')",       "script.lua:2: 1e12 is not a time in seconds"},
+        {"cmd_sim_time(1, 'gyro.set_noise')",      "gyro.set_noise(double) takes 1 argument(s), got 0"},
+        {"cmd_sim_time(1, 'gyro.set_noise', true)", "gyro.set_noise(double): Argument 1 must be double, got a bool"},
+        {"function cmd_sim_time() end",            "script.lua:2: 'cmd_sim_time' is already the name of a sim function"},
+        {"pcall(cmd_sim_time, 1, 'gyro.reset')",   "script.lua:2: 'cmd_sim_time' can only be called directly"},
+        {"wait()",                                 "script.lua:2: wait() only takes a number of seconds"},
+        {"wait(1, 'gyro.reset')",                  "script.lua:2: wait() only takes a number of seconds"},
+        {"if false then wait(-1) end",             "script.lua:2: wait() cannot wait -1 seconds"},
+        {"wait('five')",                           "script.lua:2: wait() takes a number of seconds, got 'five'"},
+        {"wait 'five'",                            "script.lua:2: wait() takes a number of seconds, got 'five'"},
+        {"wait(nil)",                              "script.lua:2: wait() takes a number of seconds, got nil"},
+        {"wait(true)",                             "script.lua:2: wait() takes a number of seconds, got true"},
+        {"wait({1})",                              "script.lua:2: wait() takes a number of seconds, got {1}"},
+        {"wait(1 // 0)",                           "script.lua:2: wait() takes a number of seconds, got 1 // 0"},
+        {"wait(1 / 0)",                            "script.lua:2: 1 / 0 is not a time in seconds"},
+        {"wait(0 / 0)",                            "script.lua:2: 0 / 0 is not a time in seconds"},
+        {"wait(1e12)",                             "script.lua:2: 1e12 is not a time in seconds"},
+        {"wait = 5",                               "script.lua:2: 'wait' is already the name of a sim function"},
+        {"function wait() end",                    "script.lua:2: 'wait' is already the name of a sim function"},
+        {"local pause = wait",                     "script.lua:2: 'wait' can only be called directly, as wait(seconds)"},
         {"pcall(cmd, 'gyro.reset')",               "script.lua:2: 'cmd' can only be called directly"},
         {"get_tlm('gyro.nois')",                   "script.lua:2: There is no telemetry point 'gyro.nois' (telemetry of 'gyro': noise, drawn, angle_deg"},
         {"if false then x = get_tlm('gryo.noise') end", "script.lua:2: There is no telemetry point 'gryo.noise': No enabled app is named 'gryo'"},
         {"cmd('gyro.set_noise', get_tlm('imu.nope'))", "script.lua:2: There is no telemetry point 'imu.nope'"},
         {"get_tlm('gyro.reset')",                  "script.lua:2: There is no telemetry point 'gyro.reset'"},
+        {"get_tlm()",                              "script.lua:2: The name must be written in quotes, as get_tlm("},
+        {"get_tlm(5)",                             "script.lua:2: The name must be written in quotes, as get_tlm("},
+        {"get_tlm('gyro.noise', 'gyro.count')",    "script.lua:2: get_tlm() only takes a name"},
+        {"function get_tlm() end",                 "script.lua:2: 'get_tlm' is already the name of a sim function"},
         {"get_tlm(name)",                          "script.lua:2: The name must be written in quotes, as get_tlm(\"app_name.tlm_name\")"},
         {"local read = get_tlm",                   "script.lua:2: 'get_tlm' can only be called directly, as get_tlm("},
         {"local send = cmd",                       "script.lua:2: 'cmd' can only be called directly"},
@@ -451,13 +503,40 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
         {"if false then end_sim('AfterCycle', 'Done') end", "script.lua:2: end_sim() has no stop reason 'Done' (choose from: ReachedConfiguredStopTime"},
         {"end_sim('AfterCycle', name)",            "script.lua:2: The reason must be written in quotes, as end_sim("},
         {"pcall(end_sim, 'AfterCycle')",           "script.lua:2: 'end_sim' can only be called directly"},
+        {"end_sim 'NoStop'",                       "script.lua:2: end_sim() has no stop type 'NoStop'"},
+        {"end_sim('AfterCycle', nil, {})",         "script.lua:2: The message of end_sim() must be text, got {}"},
+        {"end_sim('AfterCycle', nil, true)",       "script.lua:2: The message of end_sim() must be text, got true"},
+        {"end_sim('AfterCycle', nil, 'a', 'b')",   "script.lua:2: end_sim() only takes a type, a reason and a message"},
+        {"function end_sim() end",                 "script.lua:2: 'end_sim' is already the name of a sim function"},
+        {"wiat(1)",                                "script.lua:2: There is no 'wiat' in scripts, and this script does not define it"},
+        {"if false then cdm('gyro.reset') end",    "script.lua:2: There is no 'cdm' in scripts"},
+        {"cmd('gyro.set_noise', get_tml('gyro.noise'))", "script.lua:2: There is no 'get_tml' in scripts"},
+        {"helper.go()",                            "script.lua:2: There is no 'helper' in scripts"},
+        {"x = math.flor(1.5)",                     "script.lua:2: There is no 'math.flor' in scripts"},
+        {"math.random()",                          "script.lua:2: There is no 'math.random' in scripts"},
+        {"math.randomseed(1)",                     "script.lua:2: There is no 'math.randomseed' in scripts"},
+        {"os.exit()",                              "script.lua:2: There is no 'os' in scripts"},
+        {"io.write('a')",                          "script.lua:2: There is no 'io' in scripts"},
+        {"debug.traceback()",                      "script.lua:2: There is no 'debug' in scripts"},
+        {"load('x = 1')()",                        "script.lua:2: There is no 'load' in scripts"},
+        {"loadfile('a.lua')",                      "script.lua:2: There is no 'loadfile' in scripts"},
+        {"dofile('a.lua')",                        "script.lua:2: There is no 'dofile' in scripts"},
+        {"package.path = ''",                      "script.lua:2: There is no 'package' in scripts"},
+        {"xpcall(print, print)",                   "script.lua:2: There is no 'xpcall' in scripts"},
+        {"setmetatable({}, {__gc = print})",       "script.lua:2: __gc is not available in scripts"},
+        {"if x == 2 then return end",              "script.lua:2: The script can only return \"repeat\" or \"done\""},
+        {"if x == 2 then return 'Done' end",       "script.lua:2: The script can only return \"repeat\" or \"done\""},
+        {"while x == 2 do return true end",        "script.lua:2: The script can only return \"repeat\" or \"done\""},
         {"function cmd() end",                     "script.lua:2: 'cmd' is already the name of a sim function"},
         {"print(cmd('gyro.reset'), cmd('a.b'))",   "script.lua:2: There is no command 'a.b'"},
         {"cmd('gyro.set_noise', cmd('c.d'))",      "script.lua:2: There is no command 'c.d'"},
         {"x = = 1",                                "script.lua:2: unexpected symbol near '='"},
         {"require('missing')",                     "script.lua:2: Cannot read the script file '"},
         {"require(name)",                          "script.lua:2: require() must be called with a file name in quotes"},
+        {"require()",                              "script.lua:2: require() must be called with a file name in quotes"},
+        {"require('math')",                        "script.lua:2: 'math' is the name of one of Lua's own libraries"},
         {"require('bad_helper')",                  "bad_helper.lua:1: There is no command 'gyro.helper'"},
+        {"require('bad_helper') require('bad_helper')", "bad_helper.lua:1: There is no command 'gyro.helper'"},
         {"require('broken_helper')",               "broken_helper.lua:1: "},
     };
 
@@ -477,6 +556,69 @@ TEST(LuaScripts, EveryMistakeInEveryScriptIsReportedTogether) {
     EXPECT_TRUE(contains(result.error, "first.lua:1: ")) << result.error;
     EXPECT_TRUE(contains(result.error, "first.lua:3: ")) << result.error;
     EXPECT_TRUE(contains(result.error, "second.lua:1: ")) << result.error;
+}
+
+TEST(LuaScripts, MistakesThatDoNotFitInTheReportAreCounted) {
+    std::string script;
+    for (int i = 1; i <= 70; i++) { script += std::format("require('missing_{}')\n", i); }
+
+    SimResult result = run_sim("many_mistakes", {{"script.lua", script}});
+    EXPECT_TRUE(contains(result.error, "70 error(s):  (showing first 64)")) << result.error;
+}
+
+TEST(LuaScripts, FilesPerScriptAreLimited) {
+    std::map<std::string, std::string> scripts;
+    std::string script;
+
+    for (std::size_t i = 1; i <= SimConfig::max_files_per_script; i++) {
+        script += std::format("require('file_helper_{}')\n", i);
+        scripts[std::format("file_helper_{}.lua", i)] = "cmd('gyro.reset')\n";
+    }
+
+    scripts["script.lua"] = script;
+    SimResult result = run_sim("file_limit", scripts);
+    EXPECT_EQ(result.error, "") << result.console;
+    EXPECT_EQ(sent_commands(result.file()).size(), SimConfig::max_files_per_script);
+
+    scripts["script.lua"] = script + "require('one_more_helper')\n";
+    scripts["one_more_helper.lua"] = "";
+    result = run_sim("file_limit", scripts);
+    EXPECT_TRUE(contains(result.error, "max_files_per_script")) << result.error;
+}
+
+// Valid Lua that a check could take for a mistake. The script has to get to its last line
+TEST(LuaScripts, UnusualScriptsWork) {
+    SimResult result = run_sim("unusual", {{"script.lua",
+        "local step = { time = 5; cmd = 'gyro.reset', wait = 1, require = 'x', end_sim = 2; get_tlm = 3 }\n"
+        "assert(step.cmd == 'gyro.reset' and step.wait + step.end_sim + step.get_tlm == 6)\n"
+        "local radio = {}\n"
+        "function radio.require(name) return name end\n"
+        "function radio:wait(...) return ... end\n"
+        "assert(radio.require('missing') == 'missing' and radio:wait(-1, 2) == -1)\n"
+        "local function one() return 1.5 end\n"
+        "local function relay(...) return cmd('gyro.set_noise', ...) end\n"
+        "assert(relay(1) and cmd('gyro.set_noise', one{}) and cmd('gyro.set_noise', one'x') and cmd('gyro.reset', table.unpack({})))\n"
+        "assert(cmd('gyro.set_bias', table.unpack({{1, 2, 3.5}})))\n"
+        "assert(cmd_sim_time(0, 'gyro.reset') == true and cmd_sim_time(-1, 'gyro.set_enabled', false) == false)\n"
+        "function string.trim(text) return (text:gsub('%s', '')) end\n"
+        "math.double = function(x) return 2 * x end\n"
+        "assert(string.trim(' a ') == 'a' and math.double(2) == 4 and ('ab'):rep(2) == 'abab')\n"
+        "local sort <const>, later = table.sort\n"
+        "if later then later() end\n"
+        "if missing then missing.go() end\n"
+        "local function find(list) for i, value in ipairs(list) do if value == 2 then return 'found', i end end return end\n"
+        "assert(find({1, 2}) == 'found' and find({}) == nil)\n"
+        "local handlers = { go = function() local a, b = 1, 2 return a + b end, stop = function() return end }\n"
+        "assert(handlers.go() == 3)\n"
+        "local count = 0\n"
+        "repeat count = count + 1 if count == 2 then goto skip end wait(0.2) ::skip:: until count == 3\n"
+        "print()\n"
+        "if count == 4 then return 'repeat' elseif count == 5 then return 'done'; end\n"
+        "end_sim('AfterCycle', nil, 'got to the end')\n"}});
+
+    ASSERT_EQ(result.error, "") << result.console;
+    EXPECT_EQ(read_sim_attribute(result.file(), "stop_message"), "got to the end");
+    EXPECT_EQ(read_sim_attribute(result.file(), "stop_reason"), "Not Specified");
 }
 
 // Nothing here is a mistake, although a simpler check could think so
@@ -551,7 +693,8 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"cmd('gyro.set_noise', x / 0)",          "script.lua:3: [COMMANDS] gyro.set_noise(double): Argument 1 must be double, got inf"},
         {"cmd('gyro.set_noise', nothing)",        "script.lua:3: Argument 1 of 'gyro.set_noise' is a nil, not a number"},
         {"cmd('gyro.set_noise', (print))",        "script.lua:3: Argument 1 of 'gyro.set_noise' is a function, not a number"},
-        {"math.random()",                         "script.lua:3: attempt to call a nil value (field 'random')"},
+        {"_G.math.random()",                      "script.lua:3: attempt to call a nil value (field 'random')"},
+        {"_G.math.randomseed(1)",                 "script.lua:3: attempt to call a nil value (field 'randomseed')"},
         {"cmd('gyro.reset', math.abs(1))",        "script.lua:3: gyro.reset() takes 0 argument(s), got 1"},
         {"cmd('gyro.fail')",                      "script.lua:3: [COMMANDS] Command 'gyro.fail' failed: sensor is off"},
         {"cmd_sim_time(0.6, 'gyro.fail')",        "script.lua:3: [COMMANDS] Command 'gyro.fail' failed: sensor is off"},
@@ -559,13 +702,20 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"cmd_sim_time(nothing, 'gyro.reset')",   "script.lua:3: bad argument #1 to 'cmd_sim_time' (number expected, got nil)"},
         {"_G['get_tlm']('gyro.nois')",            "script.lua:3: There is no telemetry point 'gyro.nois' (telemetry of 'gyro': noise, drawn, angle_deg"},
         {"if get_tlm('gyro.bias') > 1 then end",  "script.lua:3: attempt to compare number with table"},
-        {"if x == 1 then return end",             "script: script.lua: The script can only return \"repeat\" or \"done\""},
-        {"if x == 1 then return 'Done' end",      "script: script.lua: The script can only return \"repeat\" or \"done\""},
+        {"if x == 1 then return nothing end",     "script: script.lua: The script can only return \"repeat\" or \"done\""},
+        {"if x == 1 then return 'Do' .. 'ne' end", "script: script.lua: The script can only return \"repeat\" or \"done\""},
         {"_G.cmd_sim_time(100)",                  "script.lua:3: bad argument #2 to 'cmd_sim_time' (string expected, got no value)"},
         {"_G.cmd_sim_time('gyro.reset')",         "script.lua:3: bad argument #1 to 'cmd_sim_time' (number expected, got string)"},
-        {"wait()",                                "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
-        {"wait(-1)",                              "script.lua:3: wait() cannot wait -1.0 seconds"},
-        {"wait(1, 'gyro.reset')",                 "script.lua:3: wait() only takes a number of seconds"},
+        {"_G.wait()",                             "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
+        {"wait(-x)",                              "script.lua:3: wait() cannot wait -1.0 seconds"},
+        {"_G.wait(1, 'gyro.reset')",              "script.lua:3: wait() only takes a number of seconds"},
+        {"wait({x})",                             "script.lua:3: bad argument #1 to 'wait' (number expected, got table)"},
+        {"wait(x / 0)",                           "script.lua:3: inf is not a time in seconds"},
+        {"wait(0 / (x - 1))",                     "nan is not a time in seconds"},
+        {"wait(x * 1e12)",                        "is not a time in seconds"},
+        {"table.sort({1, 2}, function() cmd_sim_time(9, 'gyro.reset') end)", "The script cannot wait inside a function that Lua calls"},
+        {"cmd('gyro.set_bias', {x, x})",          "Argument 1 must be vector<double, 3>, got a list of 2 numbers"},
+        {"_G.end_sim('AfterCycle', nil, {})",     "script.lua:3: bad argument #3 to 'end_sim' (string expected, got table)"},
         {"_G.end_sim()",                          "script.lua:3: bad argument #1 to 'end_sim' (string expected, got no value)"},
         {"_G.end_sim('NoStop')",                  "script.lua:3: end_sim() has no stop type 'NoStop' (choose from: AfterApp AfterCycle)"},
         {"_G.end_sim('AfterCycle', 'Done')",      "script.lua:3: end_sim() has no stop reason 'Done' (choose from: ReachedConfiguredStopTime"},
@@ -577,11 +727,9 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"coroutine.resume(coroutine.create(function() while true do end end))", "The script ran 10000000 instructions without waiting"},
         {"end_sim('AfterCycle', 'LuaScriptFailure', 'never settled')", "Lua Script Failure in script: never settled"},
         {"end_sim('AfterCycle', 'LuaScriptFailure')", "Lua Script Failure in script: None Provided"},
-        {"setmetatable({}, {__gc = print})",      "script.lua:3: __gc is not available in scripts"},
+        {"setmetatable({}, {['__gc'] = print})",  "script.lua:3: __gc is not available in scripts"},
         {"setmetatable(1, {})",                   "script.lua:3: bad argument #1 to 'setmetatable' (table expected, got number)"},
-        {"xpcall(print, print)",                  "script.lua:3: attempt to call a nil value (global 'xpcall')"},
-        {"os.exit()",                             "script.lua:3: attempt to index a nil value (global 'os')"},
-        {"load('cmd(\"a.b\")')()",                "script.lua:3: attempt to call a nil value (global 'load')"},
+        {"_G.xpcall(print, print)",               "script.lua:3: attempt to call a nil value (field 'xpcall')"},
         {"_G['cmd']('a.b')",                      "script.lua:3: There is no command 'a.b'"},
     };
 
@@ -595,14 +743,6 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
             << problem.first << "\n" << result.error;
         EXPECT_EQ(sent_commands(result.file())[0], "0.4 gyro.set_noise") << problem.first;
     }
-}
-
-static std::string read_sim_attribute(const std::string& file_path, const std::string& name) {
-    H5::H5File file(file_path, H5F_ACC_RDONLY);
-    H5::Attribute attribute = file.openGroup("/sim").openAttribute(name);
-    std::string text;
-    attribute.read(attribute.getStrType(), text);
-    return text;
 }
 
 TEST(LuaScripts, EndSimStopsTheRunWithoutFailingIt) {
@@ -657,6 +797,13 @@ TEST(LuaScripts, FailedScriptEndsOnlyItsOwnRun) {
 
         EXPECT_EQ(read_sim_attribute(result.file(run), "stop_reason"), "Lua Script Failure");
     }
+}
+
+TEST(LuaScripts, RemovedFunctionsAreNotThere) {
+    SimResult result = run_sim("removed", {{"script.lua",
+        "for _, name in ipairs({'os', 'io', 'debug', 'load', 'loadfile', 'dofile', 'package', 'xpcall'}) do assert(_G[name] == nil, name) end\n"}});
+
+    EXPECT_EQ(result.error, "") << result.console;
 }
 
 TEST(LuaScripts, PrintKeepsItsTextWhenAValueAlsoPrints) {

@@ -11,6 +11,7 @@
 // __gc are left out because the instruction limit cannot stop a loop inside them.
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -39,12 +40,14 @@ public:
 
     std::string step(SimControl& app_sim_ctrl); // Empty, or the error that ended the script
 
-    // What end_sim()'s names stand for. Returns what is wrong with them, or nothing. LuaScript also uses it, before the sim starts
-    static std::string find_stop(const std::string& type_name, const std::string& reason_name, StopType& type_out, StopReason& reason_out);
+    // LuaScript also uses these, to find mistakes before the sim starts
+    static std::unique_ptr<lua_State, LuaStateCloser> make_script_state(); // With every function a script can use
+    static bool is_a_time(double seconds) { return std::abs(seconds) < 1e12; } // Also false for NaN
+    static std::string find_stop(const std::string& type_name, const std::string& reason_name, StopType& type_out, StopReason& reason_out); // Empty, or what is wrong with the names
     static constexpr const char* default_stop_reason = "NotSpecified";
 
 private:
-    void open_libraries();
+    static void open_libraries(lua_State* L);
     void add_required_files(const LuaScript& script_to_run);
     void start_from_the_top();
     std::string read_ending();

@@ -50,7 +50,7 @@ LuaToken LuaTokenizer::next() {
     } else {
         token.kind = LuaTokenKind::Symbol;
 
-        for (std::string_view symbol : {"::", "..", "..."}) {
+        for (std::string_view symbol : {"::", "..", "...", "=="}) {
             if (text.substr(position).starts_with(symbol) == true) {
                 end = position + symbol.size();
             }
@@ -158,6 +158,52 @@ void LuaTokenizer::move_to(std::size_t new_position) {
     }
 }
 
+bool LuaWordReader::next() {
+    do {
+        previous      = current;
+        current       = following;
+        after_current = tokenizer;
+        following     = tokenizer.next();
+        follow_blocks();
+    } while (current.kind != LuaTokenKind::Word && current.kind != LuaTokenKind::End);
+
+    return current.kind == LuaTokenKind::Word;
+}
+
+void LuaWordReader::follow_blocks() {
+    std::string_view text = current.text;
+
+    if (text == "function") {
+        in_function_name = true;
+        open_blocks += 'f';
+    } else if (text == "if" || text == "do" || text == "repeat") {
+        open_blocks += 'b';
+    } else if (text == "(" || text == "[" || text == "{") {
+        in_function_name = false;
+        open_blocks += text;
+    } else if (open_blocks.empty() == false && (text == "end" || text == "until" || text == ")" || text == "]" || text == "}")) {
+        open_blocks.pop_back();
+    }
+}
+
+bool LuaWordReader::is_called_or_indexed() const {
+    for (std::string_view keyword : {"and", "break", "do", "else", "elseif", "end", "false", "function", "if", "in", "nil", "not", "or", "repeat",
+                                     "return", "then", "true", "until", "while"}) {
+        if (current.text == keyword) {
+            return false;
+        }
+    }
+
+    bool is_defined_here = previous.text == "local" || is_label() == true || (in_function_name == true && following.text == "(");
+
+    if (is_defined_here == true) {
+        return false;
+    }
+
+    return following.kind == LuaTokenKind::String || following.text == "(" || following.text == "{" || following.text == "[" ||
+           following.text == "." || following.text == ":";
+}
+
 LuaCallReader::LuaCallReader(LuaTokenizer position) : tokenizer(position) {
     next_token    = tokenizer.next();
     only_a_string = next_token.kind == LuaTokenKind::String;
@@ -188,6 +234,7 @@ bool LuaCallReader::next_argument(LuaArgumentText& argument_out) {
     LuaToken last_token;
     std::size_t token_count = 0;
     std::size_t open_count  = 0; // Brackets opened inside the argument
+    bool has_operator       = false;
 
     while (next_token.kind != LuaTokenKind::End) {
         std::string_view symbol = next_token.text;
@@ -199,6 +246,9 @@ bool LuaCallReader::next_argument(LuaArgumentText& argument_out) {
                 break;
             }
 
+            bool is_operator = symbol == ".." || symbol == "==" || std::string_view("+-*/%^#&~|<>=").find(symbol) != std::string_view::npos;
+            has_operator     = has_operator == true || (is_operator == true && open_count == 0);
+
             if (symbol == "(" || symbol == "{" || symbol == "[") { open_count++; }
             if (symbol == ")" || symbol == "}" || symbol == "]") { open_count--; }
 
@@ -208,6 +258,9 @@ bool LuaCallReader::next_argument(LuaArgumentText& argument_out) {
         if (next_token.kind == LuaTokenKind::Word) {
             bool is_value            = symbol == "true" || symbol == "false" || symbol == "nil";
             argument_out.is_constant = argument_out.is_constant == true && is_value == true;
+
+            bool is_operator = symbol == "and" || symbol == "or" || symbol == "not";
+            has_operator     = has_operator == true || (is_operator == true && open_count == 0);
         }
 
         last_token = next_token;
@@ -222,7 +275,7 @@ bool LuaCallReader::next_argument(LuaArgumentText& argument_out) {
 
     argument_out.text           = std::string_view(first_token.text.data(), static_cast<std::size_t>(text_end - first_token.text.data()));
     argument_out.is_quoted_name = token_count == 1 && first_token.kind == LuaTokenKind::String;
-    argument_out.may_be_many    = argument_out.is_constant == false && is_a_table == false && ends_in_a_call == true;
+    argument_out.may_be_many    = argument_out.is_constant == false && is_a_table == false && has_operator == false && ends_in_a_call == true;
 
     call_has_ended = next_token.text != ",";
     next_token     = tokenizer.next(); // Past the comma

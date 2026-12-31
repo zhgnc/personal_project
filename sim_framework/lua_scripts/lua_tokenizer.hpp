@@ -6,6 +6,7 @@
 // Lua has already accepted, so it never has to handle a syntax error.
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 
 enum class LuaTokenKind {
@@ -39,6 +40,36 @@ private:
     std::string_view text;
     std::size_t position = 0;
     std::size_t line     = 1;
+};
+
+// Goes through the words of a script one at a time, and knows what each one is used for
+class LuaWordReader {
+public:
+    explicit LuaWordReader(std::string_view script_text) : tokenizer(script_text), following(tokenizer.next()) {}
+
+    bool next(); // False when there are no more words
+
+    const LuaToken& word() const { return current; }
+    const LuaToken& token_before() const { return previous; }
+    const LuaToken& token_after() const { return following; }
+    const LuaTokenizer& text_after() const { return after_current; }
+
+    bool is_field() const { return previous.text == "." || previous.text == ":"; }                    // radio.cmd
+    bool is_table_key() const { return following.text == "=" && open_blocks.ends_with('{') == true; } // { cmd = 1 }
+    bool is_label() const { return (previous.text == "::" && following.text == "::") || previous.text == "goto"; }
+    bool is_in_function() const { return open_blocks.find('f') != std::string::npos; }
+    bool is_called_or_indexed() const;
+
+private:
+    void follow_blocks();
+
+    LuaTokenizer tokenizer;
+    LuaTokenizer after_current = tokenizer;
+    LuaToken previous;
+    LuaToken current;
+    LuaToken following;
+    std::string open_blocks;       // One of ( [ { for a bracket, f for a function, b for a loop or an if
+    bool in_function_name = false; // Between `function` and its parameters
 };
 
 // One argument of a call, as it is written in the script

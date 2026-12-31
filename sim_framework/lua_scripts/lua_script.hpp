@@ -12,12 +12,12 @@
 //   return "done"      do nothing for the rest of the run
 //
 // The check reads the text instead of running it, so it needs to see each name:
-//   - cmd, cmd_sim_time, get_tlm and end_sim are called directly, with the name in quotes
+//   - cmd, cmd_sim_time, get_tlm, wait and end_sim are called directly, with their names in quotes
 //   - require() is given a file name in quotes
 //
-// Every command, telemetry point, stop type and stop reason must exist, the number of arguments
-// must match, and a value that is written out (not computed) must be one the command takes.
-// Computed values are checked when they are sent.
+// Every command, telemetry point, stop type, stop reason and function must exist, the number of
+// arguments must match, and a value that is written out (not computed) must be one the function
+// takes. Computed values are checked when they are used.
 //
 // Read once at startup and then never changed, so every run can share it.
 
@@ -55,17 +55,22 @@ public:
 private:
     void add_file(const std::string& module_name, const std::string& label, const std::string& requested_at);
     void check_last_line();
+    void check_early_returns();
     void add_required_files(std::size_t file_index);
     bool has_module(const std::string& module_name) const;
+    static bool is_library(const std::string& module_name);
 
-    void check_call(const LuaFile& file, const LuaToken& function, const LuaTokenizer& after_function,
-                    const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const;
-    static std::string check_sim_time(const LuaArgumentText& argument);
-    static std::string check_stop_names(const std::string& type_name, const LuaCallReader& call);
+    void check_names(ErrorReport& report) const;
+
+    // These return what is wrong, or nothing
+    static std::string check_call(const std::string& function_name, const LuaWordReader& function,
+                                  const CommandRegistry& command_registry, const IoRegistry& io_registry);
+    static std::string check_seconds(const std::string& function_name, const LuaArgumentText& argument);
+    static std::string check_end_sim(const std::string& type_name, const LuaCallReader& call);
     static std::string check_arguments(const std::string& command_name, const LuaCallReader& call, const CommandRegistry& registry);
 
     std::string folder;
-    std::array<LuaFile, SimConfig::max_files_per_script> files;
+    std::array<LuaFile, SimConfig::max_files_per_script + 1> files; // The script, then the files it loads
     std::size_t stored_file_count = 0;
 
     ErrorReport load_report;
