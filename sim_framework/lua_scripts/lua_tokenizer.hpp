@@ -40,6 +40,7 @@ private:
     std::string_view text;
     std::size_t position = 0;
     std::size_t line     = 1;
+    char first_of_pair   = '\0'; // Lua counts \r\n and \n\r as one new line
 };
 
 // Goes through the words of a script one at a time, and knows what each one is used for
@@ -57,11 +58,14 @@ public:
     bool is_field() const { return previous.text == "." || previous.text == ":"; }                    // radio.cmd
     bool is_table_key() const { return following.text == "=" && open_blocks.ends_with('{') == true; } // { cmd = 1 }
     bool is_label() const { return (previous.text == "::" && following.text == "::") || previous.text == "goto"; }
+    bool is_local_name() const { return is_new_local; }                                               // local a, cmd
     bool is_in_function() const { return open_blocks.find('f') != std::string::npos; }
+    bool is_in_block() const { return open_blocks.find_first_of("fb") != std::string::npos; }
     bool is_called_or_indexed() const;
 
 private:
     void follow_blocks();
+    void follow_local_names();
 
     LuaTokenizer tokenizer;
     LuaTokenizer after_current = tokenizer;
@@ -70,6 +74,8 @@ private:
     LuaToken following;
     std::string open_blocks;       // One of ( [ { for a bracket, f for a function, b for a loop or an if
     bool in_function_name = false; // Between `function` and its parameters
+    bool in_local_names   = false; // In the names after `local`
+    bool is_new_local     = false;
 };
 
 // One argument of a call, as it is written in the script

@@ -56,6 +56,9 @@
 // helpers.lua from the script's folder and gives back what it returns, and require("modes.safe")
 // uses modes/safe.lua. The functions in it can wait, but the file cannot wait while it is loading.
 //
+// Lua's math, string, table, utf8 and coroutine libraries are always there, e.g. math.sqrt(2).
+// os, io and debug are not, and neither is math.random, so that every run can be repeated.
+//
 // Any Lua error ends the run with StopReason::LuaScriptFailure and the file and line. See
 // lua_script.hpp for what is checked before the sim starts.
 

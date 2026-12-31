@@ -4,7 +4,6 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
-#include <stdexcept>
 
 #include "lua_arguments.hpp"
 #include "lua_script_run.hpp"
@@ -19,6 +18,15 @@ static bool push_constant(lua_State* L, std::string_view text) {
     std::string code = "return " + std::string(text);
 
     return luaL_loadbufferx(L, code.data(), code.size(), "constant", "t") == LUA_OK && lua_pcall(L, 0, 1, 0) == LUA_OK;
+}
+
+// With the string library, because that is what makes '10' + 1 work in a script
+static std::unique_ptr<lua_State, LuaStateCloser> make_constant_state() {
+    std::unique_ptr<lua_State, LuaStateCloser> state = make_lua_state();
+
+    luaL_requiref(state.get(), LUA_STRLIBNAME, luaopen_string, 0);
+
+    return state;
 }
 
 static std::string text_in_quotes(std::string_view quoted_text) {
@@ -40,7 +48,7 @@ LuaScript::LuaScript(const std::string& path_to_script) {
     folder = path.parent_path().generic_string();
     add_file("", path.filename().generic_string(), "");
 
-    if (stored_file_count == 1) {
+    if (every_file_was_read == true) {
         check_last_line();
         check_early_returns();
     }
@@ -48,29 +56,35 @@ LuaScript::LuaScript(const std::string& path_to_script) {
     for (std::size_t i = 0; i < stored_file_count; i++) { // Grows as each file asks for more
         add_required_files(i);
     }
+
+    check_loading_loops();
 }
 
 void LuaScript::add_file(const std::string& module_name, const std::string& label, const std::string& requested_at) {
+    if (stored_file_count == files.size()) {
+        load_report.record_error(requested_at + SimConfig::capacity_message("Files loaded by script '" + main_file().label + "'",
+                                                                            "max_files_per_script", SimConfig::max_files_per_script));
+        every_file_was_read = false;
+        return;
+    }
+
+    LuaFile& file    = files[stored_file_count]; // Also kept when it cannot be read, so that it is only reported once
+    file.module_name = module_name;
+    file.label       = label;
+    stored_file_count++;
+
     std::string path = (std::filesystem::path(folder) / label).generic_string();
     std::ifstream stream(path, std::ios::binary);
 
     if (stream.is_open() == false) {
         load_report.record_error(requested_at + "Cannot read the script file '" + path + "'");
+        every_file_was_read = false;
         return;
-    }
-
-    if (stored_file_count == files.size()) {
-        throw std::logic_error(SimConfig::capacity_message("[LUA SCRIPTS] Files loaded by script '" + main_file().label + "'",
-                                                           "max_files_per_script", SimConfig::max_files_per_script));
     }
 
     std::ostringstream contents;
     contents << stream.rdbuf();
-
-    LuaFile& file    = files[stored_file_count];
-    file.module_name = module_name;
-    file.label       = label;
-    file.text        = contents.str();
+    file.text = contents.str();
 
     if (file.text.starts_with("\xEF\xBB\xBF") == true) { // Some Windows editors put this in front of UTF-8 text
         file.text.erase(0, 3);
@@ -82,13 +96,12 @@ void LuaScript::add_file(const std::string& module_name, const std::string& labe
 
     if (syntax_is_valid == false) {
         load_report.record_error(lua_tostring(state.get(), -1));
-        return;
+        file.text.clear();
+        every_file_was_read = false;
     }
-
-    stored_file_count++;
 }
 
-// Lua allows nothing after a return, so when these two are the last ones they are not inside an if or a function
+// Lua allows nothing but a ; after a return, so when these two are the last ones they are not inside an if or a function
 void LuaScript::check_last_line() {
     LuaTokenizer tokenizer(main_file().text);
     LuaToken before_last;
@@ -96,8 +109,12 @@ void LuaScript::check_last_line() {
     last.line = 1;
 
     for (LuaToken token = tokenizer.next(); token.kind != LuaTokenKind::End; token = tokenizer.next()) {
-        before_last = last;
-        last        = token;
+        bool is_final_semicolon = token.text == ";" && LuaTokenizer(tokenizer).next().kind == LuaTokenKind::End;
+
+        if (is_final_semicolon == false) {
+            before_last = last;
+            last        = token;
+        }
     }
 
     std::string ending;
@@ -121,21 +138,40 @@ void LuaScript::check_early_returns() {
             continue;
         }
 
-        LuaTokenizer rest   = words.text_after();
-        LuaToken value      = rest.next();
-        LuaToken after      = rest.next();
-        bool is_written_out = value.kind == LuaTokenKind::String || value.kind == LuaTokenKind::Number ||
-                              value.text == "true" || value.text == "false" || value.text == "nil";
+        LuaTokenizer rest       = words.text_after();
+        LuaToken token          = rest.next();
+        const char* value_start = token.text.data();
+        std::size_t value_size  = 0;
+        std::size_t open_count  = 0; // Brackets
+        bool is_constant        = true;
 
-        bool returns_nothing = value.kind != LuaTokenKind::End && ends_a_block(value) == true;
-        bool returns_a_value = after.kind != LuaTokenKind::End && ends_a_block(after) == true && is_written_out == true;
-        std::string ending;
+        while (token.kind != LuaTokenKind::End && (open_count > 0 || ends_a_block(token) == false)) {
+            bool is_a_name = token.kind == LuaTokenKind::Word && token.text != "true" && token.text != "false" && token.text != "nil" &&
+                             token.text != "and" && token.text != "or" && token.text != "not";
 
-        if (returns_a_value == true && value.kind == LuaTokenKind::String) {
-            ending = text_in_quotes(value.text);
+            is_constant = is_constant == true && is_a_name == false && token.text != "...";
+            value_size  = static_cast<std::size_t>(token.text.data() + token.text.size() - value_start);
+
+            if (token.text == "(" || token.text == "{" || token.text == "[") { open_count++; }
+            if (token.text == ")" || token.text == "}" || token.text == "]") { open_count--; }
+
+            token = rest.next();
         }
 
-        if ((returns_nothing == true || returns_a_value == true) && ending != repeat_ending && ending != done_ending) {
+        bool is_last_line = token.kind == LuaTokenKind::End || (token.text == ";" && rest.next().kind == LuaTokenKind::End);
+
+        if (is_constant == false || is_last_line == true) {
+            continue;
+        }
+
+        std::unique_ptr<lua_State, LuaStateCloser> state = make_constant_state();
+        std::string ending;
+
+        if (push_constant(state.get(), std::string_view(value_start, value_size)) == true && lua_type(state.get(), -1) == LUA_TSTRING) {
+            ending = lua_tostring(state.get(), -1);
+        }
+
+        if (ending != repeat_ending && ending != done_ending) {
             load_report.record_error(location(main_file(), words.word().line) + "The script can only return \"" + repeat_ending +
                                      "\" or \"" + done_ending + "\"");
         }
@@ -163,21 +199,91 @@ void LuaScript::add_required_files(std::size_t file_index) {
         }
 
         std::string module_name = text_in_quotes(argument.text);
+        std::string label       = module_name + ".lua";
+        std::replace(label.begin(), label.end() - 4, '.', '/');
 
-        if (has_module(module_name) == true) {
+        bool is_a_name = module_name.empty() == false && module_name.find_first_of("/\\:") == std::string::npos &&
+                         module_name.front() != '.' && module_name.back() != '.' && module_name.find("..") == std::string::npos;
+
+        if (is_a_name == false) {
+            load_report.record_error(place + "require() takes a name like \"helpers\" for helpers.lua, or \"modes.safe\" for modes/safe.lua, "
+                                             "in the script's folder");
+            continue;
+        }
+
+        if (label == main_file().label) {
+            load_report.record_error(place + "'" + module_name + "' is the script itself, so require() cannot load it");
             continue;
         }
 
         if (is_library(module_name) == true) {
-            load_report.record_error(place + "'" + module_name + "' is the name of one of Lua's own libraries, so require() "
-                                             "cannot load a file with this name");
+            bool scripts_have_it = module_name != "package" && module_name != "_G";
+
+            if (scripts_have_it == false) {
+                load_report.record_error(place + "require() cannot load '" + module_name + "'");
+            } else if (std::filesystem::exists(std::filesystem::path(folder) / label) == true) {
+                load_report.record_error(place + "require(\"" + module_name + "\") gives Lua's own library, not " + label +
+                                                 ". Give the file another name");
+            }
+
             continue;
         }
 
-        std::string label = module_name;
-        std::replace(label.begin(), label.end(), '.', '/');
+        std::size_t required_index = find_file(module_name);
 
-        add_file(module_name, label + ".lua", place);
+        if (required_index == stored_file_count) {
+            add_file(module_name, label, place);
+        }
+
+        // Inside a function or an if, it may not load right away
+        if (required_index < files.size() && words.is_in_block() == false) {
+            loaded_on_line[file_index][required_index] = words.word().line;
+        }
+    }
+}
+
+std::size_t LuaScript::find_file(const std::string& module_name) const {
+    for (std::size_t i = 1; i < stored_file_count; i++) {
+        if (files[i].module_name == module_name) {
+            return i;
+        }
+    }
+
+    return stored_file_count;
+}
+
+// Files that load each other never finish loading
+void LuaScript::check_loading_loops() {
+    std::array<std::array<bool, max_file_count>, max_file_count> leads_to = {};
+
+    for (std::size_t from = 0; from < stored_file_count; from++) {
+        for (std::size_t to = 0; to < stored_file_count; to++) {
+            leads_to[from][to] = loaded_on_line[from][to] > 0;
+        }
+    }
+
+    for (std::size_t middle = 0; middle < stored_file_count; middle++) {
+        for (std::size_t from = 0; from < stored_file_count; from++) {
+            for (std::size_t to = 0; to < stored_file_count; to++) {
+                leads_to[from][to] = leads_to[from][to] == true || (leads_to[from][middle] == true && leads_to[middle][to] == true);
+            }
+        }
+    }
+
+    for (std::size_t from = 0; from < stored_file_count; from++) {
+        for (std::size_t to = 0; to <= from; to++) { // Every loop goes back to an earlier file, so this finds each one
+            if (loaded_on_line[from][to] == 0 || leads_to[to][from] == false) {
+                continue;
+            }
+
+            std::string problem = "This file and " + files[to].label + " load each other, so neither can finish loading";
+
+            if (from == to) {
+                problem = "This file loads itself, so it can never finish loading";
+            }
+
+            load_report.record_error(location(files[from], loaded_on_line[from][to]) + problem);
+        }
     }
 }
 
@@ -187,16 +293,6 @@ bool LuaScript::is_library(const std::string& module_name) {
     lua_getfield(state.get(), LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
 
     return lua_getfield(state.get(), -1, module_name.c_str()) != LUA_TNIL;
-}
-
-bool LuaScript::has_module(const std::string& module_name) const {
-    for (std::size_t i = 1; i < stored_file_count; i++) {
-        if (files[i].module_name == module_name) {
-            return true;
-        }
-    }
-
-    return false;
 }
 
 void LuaScript::check(const CommandRegistry& command_registry, const IoRegistry& io_registry, ErrorReport& report) const {
@@ -221,11 +317,13 @@ void LuaScript::check(const CommandRegistry& command_registry, const IoRegistry&
         }
     }
 
-    check_names(report);
+    if (every_file_was_read == true) { // Another file could define the names that seem to be missing
+        check_names(report);
+    }
 }
 
 // A misspelled function, or one that scripts do not have, would only fail when the script gets to it. Anything the
-// script could be giving a value to is left alone, so this never stops a script that works
+// script could be giving a value to is left alone
 void LuaScript::check_names(ErrorReport& report) const {
     std::unique_ptr<lua_State, LuaStateCloser> state = LuaScriptRun::make_script_state();
     lua_State* L = state.get();
@@ -239,11 +337,15 @@ void LuaScript::check_names(ErrorReport& report) const {
                 return; // The script can use these to add a name without writing it
             }
 
-            if (words.is_called_or_indexed() == true || words.is_label() == true) {
+            std::string name      = std::string(words.word().text);
+            bool could_add_fields = words.is_field() == false && words.token_after().text == "[" &&
+                                    lua_getglobal(L, name.c_str()) == LUA_TTABLE; // string["trim"] = ...
+            lua_settop(L, 1);
+
+            if (could_add_fields == false && (words.is_called_or_indexed() == true || words.is_label() == true)) {
                 continue;
             }
 
-            std::string name = std::string(words.word().text);
             lua_pushboolean(L, 1);
 
             if (words.is_field() == true) {
@@ -313,7 +415,7 @@ std::string LuaScript::check_call(const std::string& function_name, const LuaWor
         call_form = "end_sim(\"type\", \"reason\", \"message\")";
     }
 
-    bool is_redefined = function.token_before().text == "function" || function.token_before().text == "local" ||
+    bool is_redefined = function.token_before().text == "function" || function.is_local_name() == true ||
                         function.token_after().text == "=" || function.token_after().text == "in";
 
     if (is_redefined == true) {
@@ -376,7 +478,7 @@ std::string LuaScript::check_call(const std::string& function_name, const LuaWor
 }
 
 std::string LuaScript::check_seconds(const std::string& function_name, const LuaArgumentText& argument) {
-    std::unique_ptr<lua_State, LuaStateCloser> state = make_lua_state();
+    std::unique_ptr<lua_State, LuaStateCloser> state = make_constant_state();
     std::string text = std::string(argument.text);
 
     if (argument.is_constant == false) {
@@ -418,7 +520,7 @@ std::string LuaScript::check_end_sim(const std::string& type_name, const LuaCall
     }
 
     if (other_arguments.next_argument(argument) == true && argument.is_constant == true && argument.text != "nil") {
-        std::unique_ptr<lua_State, LuaStateCloser> state = make_lua_state();
+        std::unique_ptr<lua_State, LuaStateCloser> state = make_constant_state();
 
         if (push_constant(state.get(), argument.text) == false || lua_isstring(state.get(), -1) == 0) { // Also true for a number
             return "The message of end_sim() must be text, got " + std::string(argument.text);
@@ -460,11 +562,11 @@ std::string LuaScript::check_arguments(const std::string& command_name, const Lu
     LuaArguments arguments(registry);
 
     for (std::size_t i = 0; i < registry.argument_count(command_name) && checked_call.next_argument(argument) == true; i++) {
-        std::unique_ptr<lua_State, LuaStateCloser> state = make_lua_state();
-
         if (argument.is_constant == false) {
             continue;
         }
+
+        std::unique_ptr<lua_State, LuaStateCloser> state = make_constant_state();
 
         if (push_constant(state.get(), argument.text) == false) {
             return "Argument " + std::to_string(i + 1) + " of '" + command_name + "' has no value: " + std::string(argument.text);

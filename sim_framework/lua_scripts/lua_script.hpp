@@ -57,7 +57,8 @@ private:
     void check_last_line();
     void check_early_returns();
     void add_required_files(std::size_t file_index);
-    bool has_module(const std::string& module_name) const;
+    std::size_t find_file(const std::string& module_name) const; // stored_file_count when it is not there
+    void check_loading_loops();
     static bool is_library(const std::string& module_name);
 
     void check_names(ErrorReport& report) const;
@@ -69,9 +70,14 @@ private:
     static std::string check_end_sim(const std::string& type_name, const LuaCallReader& call);
     static std::string check_arguments(const std::string& command_name, const LuaCallReader& call, const CommandRegistry& registry);
 
+    static constexpr std::size_t max_file_count = SimConfig::max_files_per_script + 1; // The script, then the files it loads
+
     std::string folder;
-    std::array<LuaFile, SimConfig::max_files_per_script + 1> files; // The script, then the files it loads
+    std::array<LuaFile, max_file_count> files;
     std::size_t stored_file_count = 0;
+    bool every_file_was_read      = true;
+
+    std::array<std::array<std::size_t, max_file_count>, max_file_count> loaded_on_line = {}; // [file][file it loads], 0 when it does not
 
     ErrorReport load_report;
 };

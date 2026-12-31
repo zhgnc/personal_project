@@ -451,6 +451,12 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
         {"cmd('gyro.set_noise', x, {y})",          "gyro.set_noise(double) takes 1 argument(s), got 2"},
         {"x = 'x' .. cmd('a.b')",                  "script.lua:2: There is no command 'a.b'"},
         {"goto cmd ::cmd:: cmd('a.b')",            "script.lua:2: There is no command 'a.b'"},
+        {"y = 1 -- a note\rcmd('a.b')",            "script.lua:3: There is no command 'a.b'"},
+        {"y = 1\n\rcmd('a.b')",                    "script.lua:3: There is no command 'a.b'"},
+        {"cmd('gyro.reset', (f(1)))",              "gyro.reset() takes 0 argument(s), got 1"},
+        {"cmd('gyro.reset', function() local a, b = 1, 2 if a then return a, b end end)", "gyro.reset() takes 0 argument(s), got 1"},
+        {"local y, cmd = 1, 2",                    "script.lua:2: 'cmd' is already the name of a sim function"},
+        {"local y, cmd",                           "script.lua:2: 'cmd' is already the name of a sim function"},
         {"cmd = 5",                                "script.lua:2: 'cmd' is already the name of a sim function"},
         {"x, cmd = 1, print",                      "script.lua:2: 'cmd' is already the name of a sim function"},
         {"local function cmd() end",               "script.lua:2: 'cmd' is already the name of a sim function"},
@@ -526,6 +532,10 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
         {"setmetatable({}, {__gc = print})",       "script.lua:2: __gc is not available in scripts"},
         {"if x == 2 then return end",              "script.lua:2: The script can only return \"repeat\" or \"done\""},
         {"if x == 2 then return 'Done' end",       "script.lua:2: The script can only return \"repeat\" or \"done\""},
+        {"if x == 2 then return -1 end",           "script.lua:2: The script can only return \"repeat\" or \"done\""},
+        {"if x == 2 then return {1; 2} end",       "script.lua:2: The script can only return \"repeat\" or \"done\""},
+        {"if x == 2 then return 'Do' .. 'ne' end", "script.lua:2: The script can only return \"repeat\" or \"done\""},
+        {"return 'again';",                        "script.lua:2: The last line of a script must be return \"repeat\""},
         {"while x == 2 do return true end",        "script.lua:2: The script can only return \"repeat\" or \"done\""},
         {"function cmd() end",                     "script.lua:2: 'cmd' is already the name of a sim function"},
         {"print(cmd('gyro.reset'), cmd('a.b'))",   "script.lua:2: There is no command 'a.b'"},
@@ -534,7 +544,15 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
         {"require('missing')",                     "script.lua:2: Cannot read the script file '"},
         {"require(name)",                          "script.lua:2: require() must be called with a file name in quotes"},
         {"require()",                              "script.lua:2: require() must be called with a file name in quotes"},
-        {"require('math')",                        "script.lua:2: 'math' is the name of one of Lua's own libraries"},
+        {"require('package')",                     "script.lua:2: require() cannot load 'package'"},
+        {"require('modes/safe')",                  "script.lua:2: require() takes a name like \"helpers\" for helpers.lua, or \"modes.safe\" for modes/safe.lua"},
+        {"require('..bad_helper')",                "script.lua:2: require() takes a name like"},
+        {"require('')",                            "script.lua:2: require() takes a name like"},
+        {"require('script')",                      "script.lua:2: 'script' is the script itself, so require() cannot load it"},
+        {"require('own_helper')",                  "own_helper.lua:1: This file loads itself, so it can never finish loading"},
+        {"require('loop_1_helper')",               "loop_3_helper.lua:2: This file and loop_1_helper.lua load each other, so neither can finish loading"},
+        {"require('missing') require('missing') from_missing()", "script.lua:2: Cannot read the script file '"},
+        {"require('broken_helper') require('broken_helper')", "broken_helper.lua:1: "},
         {"require('bad_helper')",                  "bad_helper.lua:1: There is no command 'gyro.helper'"},
         {"require('bad_helper') require('bad_helper')", "bad_helper.lua:1: There is no command 'gyro.helper'"},
         {"require('broken_helper')",               "broken_helper.lua:1: "},
@@ -542,7 +560,9 @@ TEST(LuaScripts, MistakesAreFoundBeforeAnyRun) {
 
     for (const std::pair<const std::string, std::string>& mistake : mistakes) {
         SimResult result = run_sim("mistakes", {{"script.lua", "local x, y, f, name = 1, 2, print, 'a'\n" + mistake.first + "\n"},
-                                                {"bad_helper.lua", "cmd('gyro.helper')"}, {"broken_helper.lua", "end"}});
+                                                {"bad_helper.lua", "cmd('gyro.helper')"}, {"broken_helper.lua", "end"},
+                                                {"own_helper.lua", "require('own_helper')"}, {"loop_1_helper.lua", "require('loop_2_helper')"},
+                                                {"loop_2_helper.lua", "require('loop_3_helper')"}, {"loop_3_helper.lua", "x = 1\nrequire('loop_1_helper')"}});
         EXPECT_TRUE(contains(result.error, "[LUA SCRIPTS] Script problems: 1 error(s)")) << mistake.first << "\n" << result.error;
         EXPECT_TRUE(contains(result.error, mistake.second)) << mistake.first << "\n" << result.error;
         EXPECT_FALSE(contains(result.console, "Starting run")) << mistake.first;
@@ -580,10 +600,24 @@ TEST(LuaScripts, FilesPerScriptAreLimited) {
     EXPECT_EQ(result.error, "") << result.console;
     EXPECT_EQ(sent_commands(result.file()).size(), SimConfig::max_files_per_script);
 
-    scripts["script.lua"] = script + "require('one_more_helper')\n";
+    scripts["script.lua"] = script + "require('one_more_helper')\ncmd('a.b')\n";
     scripts["one_more_helper.lua"] = "";
     result = run_sim("file_limit", scripts);
-    EXPECT_TRUE(contains(result.error, "max_files_per_script")) << result.error;
+    EXPECT_TRUE(contains(result.error, "2 error(s)")) << result.error;
+    EXPECT_TRUE(contains(result.error, std::format("script.lua:{}: Files loaded by script 'script.lua' exceeds SimConfig::max_files_per_script",
+                                                   SimConfig::max_files_per_script + 1))) << result.error;
+    EXPECT_TRUE(contains(result.error, "There is no command 'a.b'")) << result.error;
+}
+
+TEST(LuaScripts, RequireGivesLuasOwnLibraries) {
+    SimResult result = run_sim("libraries", {{"script.lua",
+        "for _, library in ipairs({ require('math'), require('string'), require('table'), require('utf8'), require('coroutine') }) do\n"
+        "    assert(type(library) == 'table')\nend\n"
+        "assert(require('math') == math and math.floor(1.5) == 1)\n"}});
+    EXPECT_EQ(result.error, "") << result.console;
+
+    result = run_sim("libraries", {{"script.lua", "require('utf8')\n"}, {"utf8.lua", ""}});
+    EXPECT_TRUE(contains(result.error, "script.lua:1: require(\"utf8\") gives Lua's own library, not utf8.lua. Give the file another name")) << result.error;
 }
 
 // Valid Lua that a check could take for a mistake. The script has to get to its last line
@@ -591,6 +625,15 @@ TEST(LuaScripts, UnusualScriptsWork) {
     SimResult result = run_sim("unusual", {{"script.lua",
         "local step = { time = 5; cmd = 'gyro.reset', wait = 1, require = 'x', end_sim = 2; get_tlm = 3 }\n"
         "assert(step.cmd == 'gyro.reset' and step.wait + step.end_sim + step.get_tlm == 6)\n"
+        "local first, second <const>\n"
+        "(function() first = 1 end)()\n"
+        "assert(first == 1)\n"
+        "assert(cmd('gyro.set_noise', '10' + 1))\n"
+        "wait('0' * 2)\n"
+        "string['double'] = function(text) return text .. text end\n"
+        "assert(string.double('a') == 'aa')\n"
+        "local function lazy() return require('lazy_helper') end\n"
+        "assert(lazy().value() == 5 and lazy().again() == lazy())\n"
         "local radio = {}\n"
         "function radio.require(name) return name end\n"
         "function radio:wait(...) return ... end\n"
@@ -614,7 +657,10 @@ TEST(LuaScripts, UnusualScriptsWork) {
         "repeat count = count + 1 if count == 2 then goto skip end wait(0.2) ::skip:: until count == 3\n"
         "print()\n"
         "if count == 4 then return 'repeat' elseif count == 5 then return 'done'; end\n"
-        "end_sim('AfterCycle', nil, 'got to the end')\n"}});
+        "if count == 6 then return 1 <= 2 and 'done' elseif count == 7 then return ({ 'repeat'; 2 })[1] end\n"
+        "end_sim('AfterCycle', nil, 'got to the end')\n"
+        "return 'done';\n"},
+        {"lazy_helper.lua", "local lazy = {}\nfunction lazy.value() return 5 end\nfunction lazy.again() return require('lazy_helper') end\nreturn lazy\n"}});
 
     ASSERT_EQ(result.error, "") << result.console;
     EXPECT_EQ(read_sim_attribute(result.file(), "stop_message"), "got to the end");
@@ -653,6 +699,9 @@ TEST(LuaScripts, LastLineSaysWhatHappensNext) {
         {"return \"done\"",                                  ""},
         {"x = 1\nreturn 'repeat'  -- again\r\n\n-- the end\n", ""},
         {"if x then return 'done' end\nreturn 'repeat'\n",   ""},
+        {"return 'done';\n",                                 ""},
+        {"return 'repeat' ; -- again\n",                     ""},
+        {"x = 'done';\n",                                    "ending.lua:1" + error},
         {"return 'done'\n--[[ a longer\ncomment ]]--\n",      ""},
         {"",                                                 "ending.lua:1" + error},
         {"x = 1\n\n",                                        "ending.lua:1" + error},
@@ -703,7 +752,7 @@ TEST(LuaScripts, ProblemsWhileRunningFailTheRun) {
         {"_G['get_tlm']('gyro.nois')",            "script.lua:3: There is no telemetry point 'gyro.nois' (telemetry of 'gyro': noise, drawn, angle_deg"},
         {"if get_tlm('gyro.bias') > 1 then end",  "script.lua:3: attempt to compare number with table"},
         {"if x == 1 then return nothing end",     "script: script.lua: The script can only return \"repeat\" or \"done\""},
-        {"if x == 1 then return 'Do' .. 'ne' end", "script: script.lua: The script can only return \"repeat\" or \"done\""},
+        {"if x == 1 then return 'Do' .. x end",   "script: script.lua: The script can only return \"repeat\" or \"done\""},
         {"_G.cmd_sim_time(100)",                  "script.lua:3: bad argument #2 to 'cmd_sim_time' (string expected, got no value)"},
         {"_G.cmd_sim_time('gyro.reset')",         "script.lua:3: bad argument #1 to 'cmd_sim_time' (number expected, got string)"},
         {"_G.wait()",                             "script.lua:3: bad argument #1 to 'wait' (number expected, got no value)"},
