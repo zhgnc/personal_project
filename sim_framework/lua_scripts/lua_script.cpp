@@ -329,6 +329,9 @@ void LuaScript::check_names(ErrorReport& report) const {
     lua_State* L = state.get();
     lua_newtable(L); // At 1: the fields the script gives a value to, e.g. `function string.trim(text)`
 
+    lua_pushboolean(L, 1);
+    lua_setglobal(L, "self"); // Lua itself defines this one, inside `function radio:send()`
+
     for (std::size_t i = 0; i < stored_file_count; i++) {
         LuaWordReader words(files[i].text);
 

@@ -10,6 +10,7 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -618,6 +619,168 @@ TEST(LuaScripts, RequireGivesLuasOwnLibraries) {
 
     result = run_sim("libraries", {{"script.lua", "require('utf8')\n"}, {"utf8.lua", ""}});
     EXPECT_TRUE(contains(result.error, "script.lua:1: require(\"utf8\") gives Lua's own library, not utf8.lua. Give the file another name")) << result.error;
+}
+
+// The check must not refuse any of Lua's functions, and each of them must be there while running
+TEST(LuaScripts, LuasOwnFunctionsCanBeUsed) {
+    std::map<std::string, std::string> functions = {
+        {"",           "assert collectgarbage error getmetatable ipairs next pairs pcall print rawequal rawget rawlen rawset select "
+                       "setmetatable tonumber tostring type warn"},
+        {"math.",      "abs acos asin atan ceil cos deg exp floor fmod log max min modf rad sin sqrt tan tointeger type ult"},
+        {"string.",    "byte char dump find format gmatch gsub len lower match pack packsize rep reverse sub unpack upper"},
+        {"table.",     "concat insert move pack remove sort unpack"},
+        {"utf8.",      "char codepoint codes len offset"},
+        {"coroutine.", "close create isyieldable resume running status wrap yield"}};
+
+    std::string script = "local function try(call)\n"
+                         "    local _, message = coroutine.resume(coroutine.create(call))\n"
+                         "    assert(tostring(message):find('call a nil value') == nil, message)\n"
+                         "end\n"
+                         "assert(math.pi > 3 and math.huge > 1 and math.maxinteger > 1 and math.mininteger < 1 and #utf8.charpattern > 1)\n";
+
+    for (const std::pair<const std::string, std::string>& library : functions) {
+        std::istringstream names(library.second);
+        for (std::string name; names >> name;) { script += "try(function() " + library.first + name + "() end)\n"; }
+    }
+
+    SimResult result = run_sim("lua_functions", {{"script.lua", script}});
+    EXPECT_EQ(result.error, "") << result.console;
+}
+
+// Different ways to write normal Lua, which the check must not refuse. Each script checks its own results
+TEST(LuaScripts, OrdinaryScriptsWork) {
+    SimResult result = run_sim("ordinary", {
+        {"methods.lua", R"(
+            Queue = {}
+            Queue.__index = Queue
+            function Queue.new() return setmetatable({ items = {} }, Queue) end
+            function Queue:push(item) self.items[#self.items + 1] = item return self:size() end
+            function Queue:size() return #self.items end
+            local queue = Queue.new()
+            assert(queue:push('a') == 1 and queue:push('b') == 2)
+        )"},
+        {"inheritance.lua", R"(
+            local Sensor = {}
+            Sensor.__index = Sensor
+            function Sensor.new(name) return setmetatable({ name = name }, Sensor) end
+            function Sensor:describe() return self.name:upper() end
+            local Gyro = setmetatable({}, { __index = Sensor })
+            Gyro.__index = Gyro
+            function Gyro.new(name) return setmetatable(Sensor.new(name), Gyro) end
+            assert(Gyro.new('gyro'):describe() == 'GYRO')
+        )"},
+        {"operators.lua", R"(
+            local meta = {}
+            meta.__add = function(a, b) return a.x + b.x end
+            meta.__call = function(self, y) return self.x + y end
+            meta.__tostring = function() return 'point' end
+            local point = setmetatable({ x = 1 }, meta)
+            assert(point + point == 2 and point(4) == 5 and tostring(point) == 'point')
+            assert(7 // 2 == 3 and 7 % 3 == 1 and 1 << 4 == 16 and 5 & 3 | 8 ~ 1 == 9 and ~0 == -1 and -2 ^ 2 == -4 and 1 ~= 2)
+        )"},
+        {"functions.lua", R"(
+            local is_odd
+            local function is_even(n) if n == 0 then return true end return is_odd(n - 1) end
+            function is_odd(n) if n == 0 then return false end return is_even(n - 1) end
+            local function apply(f, ...) return f(...) end
+            local function counter() local count = 0 return function() count = count + 1 return count end end
+            local count = counter()
+            count()
+            a, b = function() return 1 end, function() return 2 end
+            local function setup() late = function() return 5 end end
+            setup()
+            assert(is_even(10) and apply(math.max, 1, 5, 3) == 5 and count() == 2 and a() + b() == 3 and late() == 5)
+            assert(select('#', 1, nil, 3) == 3 and (function(...) return #{...} end)(1, 2) == 2)
+        )"},
+        {"loops.lua", R"(
+            local sum = 0
+            for i = 1, 10 do
+                if i % 2 == 0 then goto continue end
+                sum = sum + i
+                ::continue::
+            end
+            for i = 3, 1, -1 do sum = sum + i end
+            while true do sum = sum + 1 if sum > 35 then break end end
+            repeat local done = sum == 36 until done
+            for name, value in pairs({ x = 1 }) do assert(name == 'x' and value == 1) end
+            assert(sum == 36)
+        )"},
+        {"text.lua", R"(
+            local parts = {}
+            for part in string.gmatch('a,b,c', '[^,]+') do parts[#parts + 1] = part:upper() end
+            assert(table.concat(parts, ';') == 'A;B;C' and ('x'):rep(3) == 'xxx' and string.format('%5.2f', 1.234) == ' 1.23')
+            function string.starts(text, start) return text:sub(1, #start) == start end
+            function string:shout() return self:upper() .. '!' end
+            assert(string.starts('hello', 'he') and ('a'):shout() == 'A!')
+        )"},
+        {"tables.lua", R"(
+            local list = { 5, 2, 8, n = 3, [10] = 'ten' }
+            table.sort(list, function(a, b) return a > b end)
+            local handlers = { start = function() return 1 end, ['stop'] = function() return 2 end, [3] = function() return 3 end }
+            assert(list[1] == 8 and handlers.start() + handlers['stop']() + handlers[3]() == 6)
+            local nested = { a = { b = { c = function() return 4 end } } }
+            assert(nested.a.b.c() == 4 and table.pack(table.unpack(list, 1, 3)).n == 3)
+        )"},
+        {"errors.lua", R"(
+            local ok, problem = pcall(function() error({ code = 5 }) end)
+            assert(ok == false and problem.code == 5)
+            local worked, text = pcall(error, 'plain', 0)
+            assert(worked == false and text == 'plain')
+            do local file <close> = setmetatable({}, { __close = function() end }) local limit <const> = 5 assert(limit == 5) end
+        )"},
+        {"coroutines.lua", R"(
+            local next_value = coroutine.wrap(function() for i = 1, 3 do coroutine.yield(i) end end)
+            assert(next_value() + next_value() + next_value() == 6)
+        )"},
+        {"names.lua", R"(
+            config = config or {}
+            config.wait, config.debug, config.cmd = 3, true, 'x'
+            local time, os = 5, { time = function() return 9 end }
+            assert(os.time() == 9 and config.wait == 3 and time == 5)
+            if load then load('x = 1')() end
+            local radio = { wait = 1 }
+            function radio.end_sim(reason) return reason end
+            function radio:cmd(name) return self.end_sim(name) end
+            assert(radio:cmd('hello') == 'hello')
+        )"},
+        {"state_machine.lua", R"(
+            local state, visited = 'detumble', {}
+            local states = {}
+            function states.detumble() return 'point' end
+            function states.point() wait(0.2) return 'finished' end
+            while state ~= 'finished' do
+                visited[#visited + 1] = state
+                state = states[state]()
+            end
+            assert(table.concat(visited, ' ') == 'detumble point')
+        )"},
+        {"timeline.lua", R"(
+            local timeline = {
+                { delay = 0.2, run = function() return cmd('gyro.set_noise', 2) end },
+                { delay = 0.2, run = function() return cmd('gyro.set_bias', { 1, 2, 3.5 }) end },
+            }
+            for _, step in ipairs(timeline) do
+                wait(step.delay)
+                assert(step.run() == true)
+            end
+        )"},
+        {"wait_until.lua", R"(
+            local function wait_until(condition, timeout_sec)
+                local waited_sec = 0
+                while not condition() do
+                    if waited_sec >= timeout_sec then return false end
+                    wait(0.2)
+                    waited_sec = waited_sec + 0.2
+                end
+                return true
+            end
+            assert(wait_until(function() return get_tlm('gyro.angle_deg') >= 20 end, 1.5))
+            local total = 0
+            for _, value in ipairs(get_tlm('gyro.bias')) do total = total + math.abs(value) end
+            if total > 100 then end_sim('AfterCycle', 'ViolatedConstraint', 'bias is ' .. total) end
+        )"}});
+
+    EXPECT_EQ(result.error, "") << result.console;
 }
 
 // Valid Lua that a check could take for a mistake. The script has to get to its last line
